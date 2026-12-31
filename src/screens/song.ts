@@ -5,6 +5,7 @@ import { getSettings, onSettings, updateSettings } from '../store/settings.ts';
 import { DIFFICULTIES, type DifficultyId } from '../types.ts';
 import { chartMap } from '../ui/chartmap.ts';
 import { button, slider } from '../ui/controls.ts';
+import { drawCover } from '../ui/cover.ts';
 import { h, keyName, percent, time } from '../ui/dom.ts';
 import { homeScreen } from './home.ts';
 import { playScreen } from './play.ts';
@@ -52,9 +53,12 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
     keys.replaceChildren('Play with ', ...getSettings().keys.map((k) => h('kbd', null, keyName(k))));
   };
   const speed = slider({
-    label: 'Notes on screen for', min: 300, max: 1200, step: 10, value: getSettings().approachMs,
+    label: 'Notes on screen for', min: 300, max: 2000, step: 20, value: getSettings().approachMs,
     format: (v) => `${v} ms`, onInput: (approachMs) => updateSettings({ approachMs }),
   });
+
+  const cover = meta.art ? h('img', { src: meta.art, alt: '', width: '640', height: '360' }) : drawCover(meta.id, beatmap.energy);
+  cover.classList.add('art');
 
   const el = h(
     'main',
@@ -65,8 +69,8 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
       { class: 'song-panes' },
       h(
         'section',
-        { class: `song-about stack-24${meta.art ? '' : ' no-art'}` },
-        meta.art ? h('img', { class: 'art', src: meta.art, alt: '', width: '640', height: '360' }) : null,
+        { class: 'song-about stack-24' },
+        cover,
         h('div', { class: 'stack-8' }, h('h1', null, meta.title), h('p', { class: 'muted' }, meta.artist)),
         h(
           'dl',
