@@ -697,16 +697,17 @@ function extend(beats: number[], duration: number): Float64Array {
   return Float64Array.from(out);
 }
 
-/** Bars usually start with a kick, a chord change and, at section starts, a jump in level. */
+/** Bars start with a kick, a chord change and, at section starts, a new sound; the snare sits on two and four. */
 function findDownbeat(f: Features, onsets: Onset[], beats: Float64Array): number {
   if (beats.length < 8) return 0;
-  const low = new Float64Array(beats.length), hit = new Float64Array(beats.length);
+  const low = new Float64Array(beats.length), hit = new Float64Array(beats.length), snare = new Float64Array(beats.length);
   let k = 0;
   for (const o of onsets) {
     while (k + 1 < beats.length && Math.abs(beats[k + 1] - o.time) <= Math.abs(beats[k] - o.time)) k++;
     if (Math.abs(beats[k] - o.time) > 0.045) continue;
     low[k] = Math.max(low[k], Math.min(1.3, o.low));
     hit[k] = Math.max(hit[k], o.strength);
+    snare[k] = Math.max(snare[k], Math.min(1.3, o.mid) + Math.min(1.3, o.high) - Math.min(1.3, o.low));
   }
 
   const profile = new Float32Array(beats.length * BANDS);
@@ -715,25 +716,42 @@ function findDownbeat(f: Features, onsets: Onset[], beats: Float64Array): number
     const to = Math.ceil(clamp(frameAt(b + 1 < beats.length ? beats[b + 1] : beats[b] + 0.4), from + 1, f.frames));
     for (let i = from; i < to; i++) for (let q = 0; q < BANDS; q++) profile[b * BANDS + q] += f.mel[i * BANDS + q] / (to - from);
   }
-  const change = new Float64Array(beats.length);
-  for (let b = 2; b + 1 < beats.length; b++) {
-    let sum = 0;
-    for (let q = 0; q < BANDS; q++) {
-      const before = profile[(b - 1) * BANDS + q] + profile[(b - 2) * BANDS + q];
-      const after = profile[b * BANDS + q] + profile[(b + 1) * BANDS + q];
-      sum += Math.abs(after - before);
-    }
-    change[b] = sum;
-  }
-  const typical = percentile(change, 0.5) + 1e-6;
-
-  const score = [0, 0, 0, 0], count = [0, 0, 0, 0];
-  for (let b = 0; b < beats.length; b++) {
-    const p = b % 4;
-    score[p] += 0.8 * low[b] + 0.4 * hit[b] + 0.9 * Math.min(4, change[b] / typical);
-    count[p]++;
-  }
+  const chord = changeAt(profile, beats.length, 2), section = changeAt(profile, beats.length, 8);
+  const score = [0, 0, 0, 0];
+  const add = (values: Float64Array, weight: number, shift = 0) => {
+    const sum = [0, 0, 0, 0], count = [0, 0, 0, 0];
+    values.forEach((v, b) => { sum[(b + shift) % 4] += v; count[(b + shift) % 4]++; });
+    for (let p = 0; p < 4; p++) score[p] += (weight * sum[p]) / Math.max(1, count[p]);
+  };
+  add(low, 0.8);
+  add(hit, 0.4);
+  add(chord, 0.9);
+  add(section, 0.8);
+  // A snare one or three beats later speaks for this beat.
+  add(snare, 0.35, 3);
+  add(snare, 0.35, 1);
   let best = 0;
-  for (let p = 1; p < 4; p++) if (score[p] / count[p] > score[best] / count[best] + 1e-9) best = p;
+  for (let p = 1; p < 4; p++) if (score[p] > score[best] + 1e-9) best = p;
   return best;
 }
+
+/** How much the sound of the `reach` beats from each beat on differs from those before it; 1 is typical. */
+function changeAt(profile: Float32Array, count: number, reach: number): Float64Array {
+  const sums = new Float64Array((count + 1) * BANDS);
+  for (let b = 0; b < count; b++) {
+    for (let q = 0; q < BANDS; q++) sums[(b + 1) * BANDS + q] = sums[b * BANDS + q] + profile[b * BANDS + q];
+  }
+  const out = new Float64Array(count);
+  for (let b = reach; b + reach <= count; b++) {
+    for (let q = 0; q < BANDS; q++) {
+      out[b] += Math.abs(sums[(b + reach) * BANDS + q] - 2 * sums[b * BANDS + q] + sums[(b - reach) * BANDS + q]);
+    }
+  }
+  const typical = percentile(out, 0.5) + 1e-6;
+  // Where two of these compete only the peak counts; its neighbours are shadows of it.
+  return out.map((v, b) => {
+    if (reach > 2) for (let d = -3; d <= 3; d++) if ((out[b + d] ?? 0) > v) return 0;
+    return Math.min(4, v / typical);
+  });
+}
+
