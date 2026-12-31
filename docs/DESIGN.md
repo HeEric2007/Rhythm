@@ -1,0 +1,52 @@
+# Design system
+
+Six systems were read for this project. Each one is good at a different thing, so each one
+decides a different thing here. Where they disagree, the table says who wins and why.
+
+## What came from where
+
+| Decision | Value | Source | Where it lives |
+| --- | --- | --- | --- |
+| Spacing ramp | 2 4 8 12 16 24 32 40 48 64 96 | The steps shared by Fluent (4px base), Carbon (`spacing-01` to `12`) and Atlassian (`space.025` to `1000`) | `--s-*` in `tokens.css` |
+| How to use it | 0–8 inside a control, 12–24 inside a group, 32+ between groups | Atlassian's small, medium and large ranges | every screen |
+| Parents own gaps | `gap` on the container; children carry no margins | Carbon's Stack | `.stack`, `.row` |
+| Breakpoints | 600, 840, 1200 | Material 3, compact to large | `tokens.css`, `screens.css` |
+| How layouts change | reflow, reposition, show and hide; never just shrink | Material 3 adaptive strategies, Fluent's responsive techniques | home and song screens |
+| Content width | 1168px in a 1440px window | Ant Design | `--content` |
+| Fixed and flexible panes | One pane has a fixed width; the other takes all resizing | Ant Design's left-right adaptation | home and song screens |
+| Touch targets | 44px minimum | Apple and Fluent | `--target` |
+| Play zones on touch | A quarter of the screen width for each lane | Apple: use as large an input area as possible | `game/input.ts` |
+| Press states | Visible around a finger, not only under it | Apple, game controls | lane beam, receptors, buttons |
+| Text sizes | rem units, 13px floor, survives 200% zoom | Apple, accessibility | `--t-*` |
+| Contrast | 4.5:1 for text | Apple (WCAG AA) | palette |
+| Never colour alone | Judgements have words, and early or late has a side | Apple, accessibility | stage HUD |
+| Moving things | 350–500ms spring curves | Material 3 springs, converted for the web | `--spatial*`, `--hero` |
+| Fading things | 110–200ms, no overshoot | Carbon `fast-02`, Material 3 effects springs | `--effect*` |
+| Screen changes | A quick fade, no slide | Fluent, top-level navigation | `app/nav.ts` |
+| Where motion shows off | Only the results screen; menus stay quiet | Carbon, productive and expressive motion | results screen |
+| Motion can be turned off | Follows the OS, with an override in settings | Apple, Fluent and Carbon | `data-motion` |
+
+## The game's own language
+
+The systems decide proportion and behaviour. The look comes from the game.
+
+- **Controls are notes.** The main button is an amber note, with the same corner radius and the
+  same lit top edge. Secondary buttons are receptors: outlined until pressed, then filled.
+- **Ice outside, amber inside.** Lanes 1 and 4 are ice blue and lanes 2 and 3 are amber. Blue and
+  yellow stay distinct in the common forms of colour blindness, and alternating them shows at a
+  glance which hand a note belongs to.
+- **One typeface.** Archivo has a width axis: wide and heavy for titles, normal for reading.
+- **The game is the hero image.** The home screen runs the real engine playing a real chart.
+
+## What this does not take
+
+- Ant Design's 24 columns and Fluent's 12: these screens have two panes, not a grid of cards.
+- Material's colour and shape systems, and every system's component styling.
+- Apple's 30–60 fps guidance is treated as a floor. The stage draws at the display's refresh rate.
+
+## Pages read
+
+Apple HIG: layout, designing for games, game controls, motion, typography, accessibility.
+Material 3: layout overview, adaptive design, motion physics, easing and duration; the breakpoint
+values come from Android's window size class page. Fluent 2: layout, motion. Carbon: spacing,
+motion. Atlassian: spacing. Ant Design: layout, motion.
