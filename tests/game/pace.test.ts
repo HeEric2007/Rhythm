@@ -20,13 +20,18 @@ describe('PaceGuard', () => {
     run(g, 2000, (q) => (q === 2 ? 33.3 : 16.7));
     expect(g.quality).toBe(1);
     const weak = new PaceGuard();
-    run(weak, 2000, (q) => (q > 0 ? 40 : 25));
+    run(weak, 2000, (q) => [25, 34, 40][q]);
     expect(weak.quality).toBe(0);
   });
 
   it('restores everything when the browser itself is capped at 30 fps', () => {
     const g = new PaceGuard();
-    run(g, 2000, () => 33.3);
+    const seen = new Set<number>();
+    for (let i = 0; i < 2000; i++) {
+      g.frame(33.3 + (i % 2) * 0.1);
+      seen.add(g.quality);
+    }
     expect(g.quality).toBe(2);
+    expect(seen.has(0)).toBe(false);
   });
 });
