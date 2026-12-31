@@ -109,7 +109,9 @@ function timing(result: PlayResult): HTMLElement {
   const side = Math.abs(mid) < 3 ? 'right on the beat' : `${Math.abs(Math.round(mid))} ms ${mid < 0 ? 'early' : 'late'}`;
 
   const advice = h('div', { class: 'row' });
-  if (result.errors.length >= 30 && Math.abs(mid) >= 8) {
+  // Scattered hits have a middle too, but it says nothing about the setup.
+  const spread = median(result.errors.map((e) => Math.abs(e - mid)));
+  if (result.errors.length >= 30 && Math.abs(mid) >= 8 && spread <= 30) {
     const fix = button(`Shift timing by ${Math.round(mid) > 0 ? '+' : '−'}${Math.abs(Math.round(mid))} ms`, () => {
       updateSettings({ audioOffsetMs: getSettings().audioOffsetMs + Math.round(mid) });
       advice.replaceChildren(h('p', { class: 'muted', role: 'status' }, 'Timing shifted. It applies from your next play.'));
