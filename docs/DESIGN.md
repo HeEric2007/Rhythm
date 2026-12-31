@@ -19,7 +19,7 @@ decides a different thing here. Where they disagree, the table says who wins and
 | Press states | Visible around a finger, not only under it | Apple, game controls | lane beam, receptors, buttons |
 | Text sizes | rem units, 13px floor, survives 200% zoom | Apple, accessibility | `--t-*` |
 | Contrast | 4.5:1 for text | Apple (WCAG AA) | palette |
-| Never colour alone | Judgements have words, and early or late has a side | Apple, accessibility | stage HUD |
+| Never colour alone | Judgements have words, early or late has a side, ranks have letters | Apple, accessibility | stage HUD |
 | Moving things | 350–500ms spring curves | Material 3 springs, converted for the web | `--spatial*`, `--hero` |
 | Fading things | 110–200ms, no overshoot | Carbon `fast-02`, Material 3 effects springs | `--effect*` |
 | Screen changes | A quick fade, no slide | Fluent, top-level navigation | `app/nav.ts` |
@@ -37,6 +37,11 @@ The systems decide proportion and behaviour. The look comes from the game.
   glance which hand a note belongs to.
 - **One typeface.** Archivo has a width axis: wide and heavy for titles, normal for reading.
 - **The game is the hero image.** The home screen runs the real engine playing a real chart.
+- **The stage is a concert of the song itself.** The highway is a ramp seen in true perspective. The
+  song's artwork fills the video wall it comes from, and spotlights, crowd and rail lights move to the
+  detected beats. Songs without artwork get a sunrise whose rays are their own loudness.
+- **Depth never costs clarity.** The highway is nearly opaque, notes are lit slabs with their own glow,
+  and combo and score sit beside the highway instead of on it. A flat view is one switch away.
 
 ## What this does not take
 
