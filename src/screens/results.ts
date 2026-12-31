@@ -1,5 +1,6 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
 import type { Song } from '../app/song.ts';
+import { GRADES, RANKS } from '../game/judge.ts';
 import { recordResult } from '../store/scores.ts';
 import { getSettings, updateSettings } from '../store/settings.ts';
 import type { PlayResult } from '../types.ts';
@@ -7,6 +8,7 @@ import { button } from '../ui/controls.ts';
 import { h, number, percent } from '../ui/dom.ts';
 import { playScreen } from './play.ts';
 import { DIFFICULTY_NAME, songScreen } from './song.ts';
+
 
 const LABELS = ['Perfect', 'Great', 'Good', 'OK', 'Miss'] as const;
 const SPREAD = 120;
@@ -29,6 +31,9 @@ export function resultsScreen(song: Song, result: PlayResult): Screen {
     previous && isBest ? `${number(result.score - previous.score)} more than your last best`
     : previous && !isBest ? `Your best is ${number(previous.score)}` : null;
 
+  const next = RANKS.findIndex((r) => result.score < r);
+  const toNext = next < 0 ? null : `${number(RANKS[next] - result.score)} points short of ${GRADES[next + 1]}`;
+
   const el = h(
     'main',
     { class: 'results' },
@@ -42,6 +47,7 @@ export function resultsScreen(song: Song, result: PlayResult): Screen {
         { class: 'stack-8' },
         score,
         h('p', { class: 'results-line num' }, `${percent(result.accuracy)} accuracy, ${result.maxCombo}× best combo`),
+        toNext ? h('p', { class: 'num' }, toNext) : null,
         verdict || compare ? h('p', { class: 'muted num' }, verdict ? h('b', { class: 'verdict' }, verdict) : null, verdict && compare ? '. ' : null, compare) : null,
       ),
     ),

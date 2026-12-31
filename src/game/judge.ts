@@ -31,12 +31,14 @@ export function judgementFor(errorMs: number): Judgement {
   return e <= WINDOWS[0] ? 0 : e <= WINDOWS[1] ? 1 : e <= WINDOWS[2] ? 2 : e <= WINDOWS[3] ? 3 : 4;
 }
 
-export function gradeFor(accuracy: number, counts: ArrayLike<number>): Grade {
-  if (accuracy >= 0.99 && counts[2] + counts[3] + counts[4] === 0) return 'SS';
-  if (accuracy >= 0.95) return 'S';
-  if (accuracy >= 0.9) return 'A';
-  if (accuracy >= 0.8) return 'B';
-  return accuracy >= 0.7 ? 'C' : 'D';
+/** Scores that earn C, B, A, S and SS. */
+export const RANKS = [550_000, 700_000, 800_000, 900_000, 980_000] as const;
+export const GRADES: readonly Grade[] = ['D', 'C', 'B', 'A', 'S', 'SS'];
+
+export function gradeFor(score: number): Grade {
+  let i = 0;
+  while (i < RANKS.length && score >= RANKS[i]) i++;
+  return GRADES[i];
 }
 
 /** The rules of the game. Knows nothing about frames, audio or drawing. */
@@ -151,7 +153,7 @@ export class Judge {
       counts: [c[0], c[1], c[2], c[3], c[4]],
       errors: Array.from(this.errors.subarray(0, this.errorCount), (e) => Math.round(e * 100) / 100),
       fullCombo: this.judged > 0 && c[4] === 0,
-      grade: gradeFor(accuracy, c),
+      grade: gradeFor(this.score),
       playedAt: Date.now(),
     };
   }

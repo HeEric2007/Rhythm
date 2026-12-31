@@ -223,14 +223,9 @@ describe('score', () => {
 });
 
 describe('grades', () => {
-  it('follow accuracy, and SS needs nothing below great', () => {
-    const clean = [100, 5, 0, 0, 0];
-    expect(gradeFor(1, clean)).toBe('SS');
-    expect(gradeFor(0.99, clean)).toBe('SS');
-    expect(gradeFor(0.9899, clean)).toBe('S');
-    expect(gradeFor(0.995, [100, 0, 1, 0, 0])).toBe('S');
-    expect(gradeFor(0.995, [100, 0, 0, 0, 1])).toBe('S');
-    expect([0.95, 0.9499, 0.9, 0.8999, 0.8, 0.7999, 0.7, 0.6999].map((a) => gradeFor(a, clean))).toEqual(['S', 'A', 'A', 'B', 'B', 'C', 'C', 'D']);
+  it('follow the score, so that the gauge on screen never lies', () => {
+    const scores = [0, 549_999, 550_000, 700_000, 799_999, 800_000, 900_000, 979_999, 980_000, 1_000_000];
+    expect(scores.map(gradeFor)).toEqual(['D', 'D', 'C', 'B', 'B', 'A', 'S', 'S', 'SS', 'SS']);
   });
 });
 
