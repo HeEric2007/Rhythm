@@ -1,0 +1,11 @@
+.git
+.cache
+.env*
+.DS_Store
+*.log
+bin
+dist
+docs
+e2e
+node_modules
+tests
