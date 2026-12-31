@@ -7,6 +7,7 @@ import { getSettings } from '../store/settings.ts';
 import { parseVideoId } from '../store/youtube.ts';
 import { DIFFICULTIES, type PlayResult } from '../types.ts';
 import { button } from '../ui/controls.ts';
+import { drawCover } from '../ui/cover.ts';
 import { h, time } from '../ui/dom.ts';
 import { openSettings } from './settings.ts';
 import { songScreen } from './song.ts';
@@ -148,12 +149,18 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
 
   const canvas = h('canvas', { 'aria-hidden': 'true' });
   const stage = h('div', { class: 'home-stage' }, canvas);
+  const pane = h('div', { class: 'home-pane' });
+  const wide = matchMedia('(min-width: 840px)');
+  /** On wide screens the concert fills the window and the highway keeps clear of the form. */
+  const insets = () => ({ top: 0, right: 0, bottom: 0, left: wide.matches ? pane.offsetWidth : 0 });
+  const watch = new ResizeObserver(() => session?.setSafeArea(insets()));
   const el = h(
     'main',
     { class: 'home' },
-    h(
-      'div',
-      { class: 'home-pane' },
+    pane,
+    stage,
+  );
+  pane.append(
       h('header', { class: 'bar' }, h('span', { class: 'wordmark' }, 'Rhythm'), button('Settings', () => openSettings(), { kind: 'quiet' })),
       h(
         'div',
@@ -163,8 +170,6 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
         progress,
         library,
       ),
-    ),
-    stage,
   );
 
   const onDrag = (e: DragEvent): void => {
@@ -195,14 +200,16 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       const beatmap = await demoBeatmap();
       if (!alive) return;
       session = new GameSession({
-        canvas, touchTarget: stage, beatmap, chart: beatmap.charts.hard, settings: { ...getSettings(), approachMs: 900, scroll: 'down', showFps: false },
+        canvas, touchTarget: stage, beatmap, art: drawCover('demo', beatmap.energy), safeArea: insets(), chart: beatmap.charts.hard, settings: { ...getSettings(), approachMs: 1300, view: '3d', scroll: 'down', showFps: false },
         trackId: 'demo', autoplay: true, silent: true, loop: true, hud: false, reducedMotion: reducedMotion(), onEnd() {}, onPauseRequest() {},
       });
-      session.start();
+      void session.start();
+      watch.observe(pane);
     },
     leave() {
       alive = false;
       loading?.abort();
+      watch.disconnect();
       session?.destroy();
       for (const type of ['dragover', 'dragleave', 'drop'] as const) window.removeEventListener(type, onDrag);
       window.removeEventListener('paste', onPaste);

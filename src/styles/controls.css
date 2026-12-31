@@ -20,7 +20,7 @@
 .btn-note:active { background: #fff0cf; box-shadow: 0 0 0 4px rgb(255 185 56 / 0.3); }
 
 /* Everything else is a receptor: hollow until pressed. */
-.btn-receptor { border-color: var(--line-strong); }
+.btn-receptor { border-color: var(--line-strong); background: rgb(13 18 32 / 0.55); }
 .btn-receptor:hover { border-color: var(--ice); background: rgb(223 233 255 / 0.07); }
 .btn-receptor:active { background: var(--ice); color: var(--ground); }
 
