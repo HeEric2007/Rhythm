@@ -1,3 +1,4 @@
+import { AttackFinder } from './attacks.ts';
 import { RealFFT, hann } from './fft.ts';
 import { clamp, percentile } from './util.ts';
 
@@ -33,6 +34,8 @@ export interface Onset {
   time: number;
   /** Relative to the hits around it: 1 is a strong hit for this part of the song. */
   strength: number;
+  /** LEAST_HEARD (only the spectrum moved) to 1 (a plain attack); already part of `strength`. */
+  heard: number;
   /** Absolute novelty, comparable across the song. */
   raw: number;
   low: number;
@@ -182,6 +185,12 @@ function localMaxima(env: Float32Array): number[] {
 const PEAK_RADIUS = 4;
 const MIN_GAP_FRAMES = 6;
 const SILENCE_DB = -48;
+/** How far the exact attack may be from the spectral estimate, seconds. */
+const SEARCH = 0.014;
+/** Weight left to a change without any attack. Lower gives fewer ghost notes but a thinner chart. */
+const LEAST_HEARD = 0.55;
+/** dB; attacks above this are heard even in a busy mix. */
+const CLEAR_RISE = 4;
 
 export function detectOnsets(x: Float32Array, f: Features): Onset[] {
   const { total, frames, loudness } = f;
@@ -210,16 +219,32 @@ export function detectOnsets(x: Float32Array, f: Features): Onset[] {
     } else peaks.push({ at, frame: i, value: v });
   }
 
+  const finder = new AttackFinder(x, ANALYSIS_RATE);
+  const attacks = peaks.map((p) => {
+    const rough = Math.max(0, frameTime(p.at) - MASKED_LATENCY * maskingAt(f, p.frame));
+    const { time, rise } = finder.near(rough, SEARCH);
+    // Without a clear jump in the waveform the spectrogram is the better witness.
+    // The two rarely differ by much, so a far jump is more likely another sound.
+    const far = Math.abs(time - rough);
+    const trust = clamp((rise - 2) / 4, 0, 1) * (1 - clamp((far - 0.008) / 0.008, 0, 1));
+    return { time: rough + trust * (time - rough), rise };
+  });
+  // Bowed or sung music has softer attacks throughout; judge every hit by what the song offers.
+  const clear = clamp(0.6 * percentile(attacks.map((a) => a.rise), 0.75), 1, CLEAR_RISE);
+
   const reference = localReference(peaks);
   const pitches = new PitchFinder(x);
   return peaks.flatMap((p, n) => {
+    // A change that cannot be heard as an attack should not become a note.
+    const heard = clamp(attacks[n].rise / clear, LEAST_HEARD, 1);
     if (p.value < reference[n] * 0.16) return [];
-    const time = Math.max(0, frameTime(p.at) - MASKED_LATENCY * maskingAt(f, p.frame));
+    const { time } = attacks[n];
     const at = (env: Float32Array) => Math.max(env[p.frame - 1], env[p.frame], env[Math.min(frames - 1, p.frame + 1)]);
     const pitch = pitches.find(time);
     return {
       time,
-      strength: clamp(p.value / reference[n], 0, 1.5),
+      strength: clamp((heard * p.value) / reference[n], 0, 1.5),
+      heard,
       raw: p.value,
       low: at(f.low),
       mid: at(f.mid),

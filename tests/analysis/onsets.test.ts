@@ -38,6 +38,20 @@ test.each([
   expect(Math.max(...e.map(Math.abs))).toBeLessThan(8);
 });
 
+test('different sounds share one timing, without a common bias', () => {
+  const middle = (hit: (out: Float32Array, t: number) => void) => {
+    const { x, times } = scattered(21, hit, 0.002);
+    const e = errors(x, times).sort((a, b) => a - b);
+    return e[Math.floor(e.length / 2)];
+  };
+  const all = [
+    middle((o, t) => click(o, t)), middle((o, t) => kick(o, t)), middle((o, t) => noise(o, t, 0.3, 0.04, rng)),
+    middle((o, t) => noise(o, t, 0.1, 0.012, rng, true)), middle((o, t) => tone(o, t, 0.2, 67)),
+  ];
+  for (const e of all) expect(Math.abs(e)).toBeLessThan(2.1);
+  expect(Math.abs(mean(all))).toBeLessThan(1);
+});
+
 test('finds nothing extra between clean clicks', () => {
   const { x, times } = scattered(2, (o, t) => click(o, t));
   expect(listen(x).length).toBe(times.length);
