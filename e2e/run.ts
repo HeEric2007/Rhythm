@@ -1,4 +1,5 @@
 // Plays the built game in real Chrome. Usage: npm run build && npm run test:e2e
+// The scenarios are independent and run side by side.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -19,7 +20,7 @@ for (let i = 0; ; i++) {
   await new Promise((r) => setTimeout(r, 100));
 }
 
-const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
 const problems: string[] = [];
 
 async function open(width: number, height: number, touch = false): Promise<Page> {
@@ -27,37 +28,68 @@ async function open(width: number, height: number, touch = false): Promise<Page>
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  await page.goto(BASE);
   return page;
 }
 
 async function step(name: string, run: () => Promise<void>): Promise<void> {
   const start = performance.now();
-  await run();
+  try {
+    await run();
+  } catch (err) {
+    console.error(`FAILED  ${name}`);
+    throw err;
+  }
   console.log(`ok  ${name} (${Math.round(performance.now() - start)} ms)`);
 }
 
-try {
-  const page = await open(1440, 900);
+/** 20 seconds of kicks and hats at 120 BPM, as a 16-bit WAV file. */
+function wav(): Buffer {
+  const rate = 22050;
+  const x = new Int16Array(rate * 20);
+  for (let i = 0; i < 40; i++) {
+    for (let n = 0; n < 4000; n++) {
+      const t = n / rate;
+      const kick = Math.sin(2 * Math.PI * (55 * t + 6 * (1 - Math.exp(-t * 40)))) * Math.exp(-t * 18);
+      const at = Math.round(i * 0.5 * rate) + n;
+      if (at < x.length) x[at] += kick * 24000;
+      const hat = at + Math.round(rate / 4);
+      if (hat < x.length) x[hat] += (((n * 7919) % 201) / 100 - 1) * Math.exp(-t * 90) * 9000;
+    }
+  }
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + x.byteLength, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24);
+  head.writeUInt32LE(rate * 2, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write('data', 36);
+  head.writeUInt32LE(x.byteLength, 40);
+  return Buffer.concat([head, Buffer.from(x.buffer)]);
+}
 
+async function menus(): Promise<void> {
+  const page = await open(1440, 900);
   await step('home shows the live stage', async () => {
-    await page.goto(BASE);
     await page.waitForTimeout(3500);
     await page.screenshot({ path: `${OUT}home.png` });
   });
-
   await step('a bad link explains itself', async () => {
     await page.getByLabel('YouTube link').fill('https://example.com/nope');
     await page.getByRole('button', { name: 'Make chart' }).click();
     await page.getByText("doesn't look like a YouTube link").waitFor();
   });
-
   await step('the demo song loads', async () => {
     await page.getByRole('button', { name: 'Try the demo song' }).click();
     await page.getByRole('radio', { name: /Easy/ }).waitFor({ timeout: 20000 });
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${OUT}song.png` });
   });
-
   await step('autoplay runs and Escape pauses', async () => {
     await page.locator('.diff', { hasText: 'Expert' }).click();
     await page.getByRole('button', { name: 'Watch it played' }).click();
@@ -68,17 +100,32 @@ try {
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${OUT}pause.png` });
     await page.keyboard.press('q');
-    await page.getByRole('button', { name: 'Play', exact: false }).first().waitFor();
+    await page.getByRole('radio', { name: /Easy/ }).waitFor();
   });
+  await step('settings open and keep a change', async () => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('switch', { name: 'Show frame rate' }).check();
+    await page.screenshot({ path: `${OUT}settings.png` });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.reload();
+    assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /showFps\\*":true/);
+  });
+}
 
-  await step('a full song reaches the results', async () => {
-    await page.locator('.diff', { hasText: 'Normal' }).click();
+async function wholeSong(): Promise<void> {
+  const page = await open(1280, 800);
+  await step('an audio file becomes a chart at the right tempo', async () => {
+    await page.locator('input[type=file]').setInputFiles({ name: 'Test Artist - Test Song.wav', mimeType: 'audio/wav', buffer: wav() });
+    await page.getByRole('radio', { name: /Easy/ }).waitFor({ timeout: 20000 });
+    await page.getByRole('heading', { name: 'Test Song' }).waitFor();
+    await page.getByText('120 BPM').waitFor();
+  });
+  await step('playing it to the end reaches the results', async () => {
     await page.keyboard.press('Enter');
-    const end = Date.now() + 120_000;
-    const keys = ['d', 'f', 'j', 'k'];
+    const end = Date.now() + 40_000;
     for (let i = 0; Date.now() < end && !(await page.locator('.grade').count()); i++) {
-      await page.keyboard.press(keys[i % 4], { delay: 30 });
-      await page.waitForTimeout(60);
+      await page.keyboard.press('dfjk'[i % 4], { delay: 30 });
+      await page.waitForTimeout(40);
     }
     await page.locator('.grade').waitFor({ timeout: 1000 });
     await page.waitForTimeout(1200);
@@ -86,33 +133,31 @@ try {
     const score = Number((await page.locator('.score').textContent())?.replace(/\D/g, ''));
     assert(score > 0 && score < 1_000_000, `score ${score}`);
   });
-
-  await step('settings open and keep a change', async () => {
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await page.getByRole('switch', { name: 'Show frame rate' }).check();
-    await page.screenshot({ path: `${OUT}settings.png` });
-    await page.getByRole('button', { name: 'Done' }).click();
-    await page.reload();
-    assert.match((await page.evaluate(() => JSON.stringify(localStorage)))!, /showFps\\*":true/);
+  await step('the song is saved on the device', async () => {
+    await page.goto(BASE);
+    await page.locator('.track', { hasText: 'Test Song' }).waitFor();
   });
+}
 
-  const phone = await open(390, 844, true);
+async function phone(): Promise<void> {
+  const page = await open(390, 844, true);
   await step('phone layout has no sideways scroll and takes touch', async () => {
-    await phone.goto(BASE);
-    await phone.waitForTimeout(2500);
-    await phone.screenshot({ path: `${OUT}phone-home.png` });
-    const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${OUT}phone-home.png` });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert(overflow <= 0, `overflows by ${overflow}px`);
-    await phone.getByRole('button', { name: 'Try the demo song' }).tap();
-    await phone.getByRole('radio', { name: /Easy/ }).waitFor({ timeout: 20000 });
-    await phone.screenshot({ path: `${OUT}phone-song.png`, fullPage: true });
-    await phone.getByRole('button', { name: /^Play/ }).tap();
-    await phone.waitForTimeout(6000);
-    await phone.touchscreen.tap(60, 700);
-    await phone.screenshot({ path: `${OUT}phone-play.png` });
+    await page.getByRole('button', { name: 'Try the demo song' }).tap();
+    await page.getByRole('radio', { name: /Easy/ }).waitFor({ timeout: 20000 });
+    await page.screenshot({ path: `${OUT}phone-song.png`, fullPage: true });
+    await page.getByRole('button', { name: /^Play/ }).tap();
+    await page.waitForTimeout(6000);
+    await page.touchscreen.tap(60, 700);
+    await page.screenshot({ path: `${OUT}phone-play.png` });
   });
+}
 
+try {
+  await Promise.all([menus(), wholeSong(), phone()]);
   assert.deepEqual(problems, [], 'errors in the browser console');
   console.log(`All good. Screenshots are in ${OUT}`);
 } finally {
