@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest';
+import { Autoplay } from '../../src/game/autoplay.ts';
+import { ChartData, NoteState } from '../../src/game/chart-data.ts';
+import { gradeFor, Judge, judgementFor } from '../../src/game/judge.ts';
+import type { Lane, Note } from '../../src/types.ts';
+
+type Event = { j: number; lane: number; error: number; tail: boolean };
+
+function setup(notes: [t: number, lane: number, d?: number][]) {
+  const events: Event[] = [];
+  const breaks: number[] = [];
+  const data = new ChartData({ notes: notes.map(([t, lane, d = 0]): Note => ({ t, lane: lane as Lane, d })) });
+  const judge = new Judge(data, {
+    onJudge: (j, lane, error, tail) => void events.push({ j, lane, error, tail }),
+    onComboBreak: (combo) => void breaks.push(combo),
+  });
+  const kinds = (): number[] => events.map((e) => e.j);
+  return { data, judge, events, breaks, kinds, result: () => judge.result('demo', 'hard') };
+}
+
+function denseChart(count: number): [number, number, number][] {
+  const notes: [number, number, number][] = [];
+  const free = [0, 0, 0, 0];
+  for (let i = 0; i < count; i++) {
+    const t = 500 + i * 90;
+    const lane = (i * 7 + (i >> 3)) % 4;
+    if (free[lane] > t) continue;
+    const d = i % 9 === 0 ? 400 : 0;
+    notes.push([t, lane, d]);
+    free[lane] = t + d + 60;
+  }
+  return notes;
+}
+
+describe('windows', () => {
+  it('are symmetric and inclusive', () => {
+    for (const sign of [1, -1]) {
+      expect([0, 22, 22.1, 45, 45.1, 80, 80.1, 115, 115.1].map((e) => judgementFor(sign * e))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4]);
+    }
+  });
+
+  it('ignores presses that are too early, without a penalty', () => {
+    const s = setup([[1000, 0]]);
+    expect(s.judge.press(0, 884)).toBe(false);
+    expect(s.events).toEqual([]);
+    expect(s.judge.press(0, 885)).toBe(true);
+    expect(s.kinds()).toEqual([3]);
+  });
+
+  it('ignores presses in a lane without notes', () => {
+    const s = setup([[1000, 0]]);
+    expect(s.judge.press(2, 1000)).toBe(false);
+    expect(s.judge.judged).toBe(0);
+  });
+
+  it('misses a note that is more than 115 ms overdue', () => {
+    const s = setup([[1000, 0]]);
+    s.judge.advance(1131);
+    expect(s.events).toEqual([]);
+    s.judge.advance(1132);
+    expect(s.kinds()).toEqual([4]);
+    expect(s.data.state[0]).toBe(NoteState.Missed);
+    expect(s.result().errors).toEqual([]);
+  });
+
+  it('accepts an event that is older than the last frame', () => {
+    const s = setup([[1000, 0]]);
+    s.judge.advance(1125);
+    s.judge.press(0, 1114);
+    expect(s.kinds()).toEqual([3]);
+  });
+
+  it('judges the earliest unjudged note of the lane', () => {
+    const s = setup([[1000, 1], [1100, 1]]);
+    s.judge.press(1, 1090);
+    expect(s.events[0]).toMatchObject({ j: 3, error: 90 });
+    s.judge.press(1, 1095);
+    expect(s.events[1]).toMatchObject({ j: 0, error: -5 });
+  });
+
+  it('turns an overdue note into a miss before judging the next', () => {
+    const s = setup([[1000, 1], [1100, 1]]);
+    s.judge.press(1, 1116);
+    expect(s.kinds()).toEqual([4, 0]);
+  });
+});
+
+describe('holds', () => {
+  it('scores head and tail when held to the end', () => {
+    const s = setup([[1000, 0, 500]]);
+    s.judge.press(0, 1030);
+    expect(s.data.state[0]).toBe(NoteState.Holding);
+    s.judge.advance(1515);
+    expect(s.kinds()).toEqual([1]);
+    s.judge.advance(1516);
+    expect(s.events[1]).toMatchObject({ j: 0, tail: true, error: 0 });
+    s.judge.release(0, 1900);
+    expect(s.judge.judged).toBe(2);
+    expect(s.judge.maxCombo).toBe(2);
+  });
+
+  it('forgives a release up to 100 ms early', () => {
+    const s = setup([[1000, 0, 500]]);
+    s.judge.press(0, 1000);
+    s.judge.release(0, 1400);
+    expect(s.kinds()).toEqual([0, 0]);
+  });
+
+  it('breaks the combo when released earlier, and cannot be caught again', () => {
+    const s = setup([[1000, 0, 500]]);
+    s.judge.press(0, 1000);
+    s.judge.release(0, 1399);
+    expect(s.kinds()).toEqual([0, 4]);
+    expect(s.breaks).toEqual([1]);
+    expect(s.data.state[0]).toBe(NoteState.Dropped);
+    expect(s.judge.press(0, 1410)).toBe(false);
+    s.judge.advance(2000);
+    expect(s.judge.judged).toBe(2);
+  });
+
+  it('misses the tail together with the head', () => {
+    const s = setup([[1000, 0, 500]]);
+    s.judge.advance(1200);
+    expect(s.kinds()).toEqual([4, 4]);
+    expect(s.events.map((e) => e.tail)).toEqual([false, true]);
+    s.judge.press(0, 1300);
+    s.judge.advance(1600);
+    expect(s.judge.complete).toBe(true);
+    expect(s.judge.judged).toBe(2);
+  });
+
+  it('lets a second finger take the next note as the hold ends', () => {
+    const s = setup([[1000, 0, 500], [1540, 0]]);
+    s.judge.press(0, 1000);
+    expect(s.judge.press(0, 1300)).toBe(false);
+    s.judge.press(0, 1490);
+    expect(s.kinds()).toEqual([0, 0, 2]);
+  });
+
+  it('can be caught again after a pause, and is lost otherwise', () => {
+    for (const caught of [true, false]) {
+      const s = setup([[1000, 0, 2000]]);
+      s.judge.press(0, 1000);
+      s.judge.advance(1500);
+      s.judge.suspend(1500);
+      s.judge.release(0, 1500);
+      expect(s.kinds()).toEqual([0]);
+      // The song is rewound: nothing before 1500 may be judged again.
+      s.judge.advance(300);
+      expect(s.judge.press(0, 400)).toBe(true);
+      if (!caught) s.judge.release(0, 600);
+      s.judge.advance(1600);
+      expect(s.kinds()).toEqual([0]);
+      s.judge.advance(3016);
+      expect(s.kinds()).toEqual([0, caught ? 0 : 4]);
+    }
+  });
+});
+
+describe('score', () => {
+  it('is exactly 1,000,000 for a perfect play, at any frame rate', () => {
+    for (const step of [4.1, 16.667, 100, 900]) {
+      const s = setup(denseChart(1234));
+      const bot = new Autoplay(s.data, s.judge);
+      for (let t = 0; t < s.data.lastEnd + 1000; t += step) {
+        bot.step(t);
+        s.judge.advance(t);
+      }
+      const r = s.result();
+      expect(r.score).toBe(1_000_000);
+      expect(r.accuracy).toBe(1);
+      expect(r.grade).toBe('SS');
+      expect(r.fullCombo).toBe(true);
+      expect(r.maxCombo).toBe(s.data.units);
+      expect(r.counts).toEqual([s.data.units, 0, 0, 0, 0]);
+      expect(r.errors).toHaveLength(s.data.count);
+    }
+  });
+
+  it('is 850,000 by accuracy and 150,000 by combo', () => {
+    const s = setup([[0, 0], [500, 0], [1000, 0], [1500, 0]]);
+    s.judge.press(0, 0); // perfect
+    s.judge.press(0, 530); // great
+    s.judge.advance(1300); // miss
+    s.judge.press(0, 1560); // good
+    const r = s.result();
+    expect(r.accuracy).toBeCloseTo((1 + 0.9 + 0 + 0.6) / 4, 12);
+    expect(r.maxCombo).toBe(2);
+    expect(r.score).toBe(Math.round((850_000 * 2.5) / 4 + (150_000 * 2) / 4));
+    expect(r.counts).toEqual([1, 1, 1, 0, 1]);
+    expect(r.errors).toEqual([0, 30, 60]);
+    expect(r.fullCombo).toBe(false);
+  });
+
+  it('never decreases, and ok keeps the combo', () => {
+    const s = setup(denseChart(200));
+    let last = 0;
+    for (let i = 0; i < s.data.count; i++) {
+      if (i % 11 !== 5) s.judge.press(s.data.lanes[i], s.data.times[i] + ((i * 37) % 230) - 115);
+      expect(s.judge.score).toBeGreaterThanOrEqual(last);
+      last = s.judge.score;
+    }
+    const ok = setup([[0, 0], [500, 0]]);
+    ok.judge.press(0, 100);
+    ok.judge.press(0, 400);
+    expect(ok.judge.combo).toBe(2);
+  });
+
+  it('handles an empty chart', () => {
+    const r = setup([]).result();
+    expect([r.score, r.accuracy, r.fullCombo, r.grade]).toEqual([0, 0, false, 'D']);
+  });
+
+  it('starts clean after reset', () => {
+    const s = setup(denseChart(50));
+    s.judge.advance(Infinity);
+    s.judge.reset();
+    expect(s.data.state.every((v) => v === NoteState.Pending)).toBe(true);
+    new Autoplay(s.data, s.judge).step(Infinity);
+    s.judge.advance(Infinity);
+    expect(s.judge.score).toBe(1_000_000);
+  });
+});
+
+describe('grades', () => {
+  it('follow accuracy, and SS needs nothing below great', () => {
+    const clean = [100, 5, 0, 0, 0];
+    expect(gradeFor(1, clean)).toBe('SS');
+    expect(gradeFor(0.99, clean)).toBe('SS');
+    expect(gradeFor(0.9899, clean)).toBe('S');
+    expect(gradeFor(0.995, [100, 0, 1, 0, 0])).toBe('S');
+    expect(gradeFor(0.995, [100, 0, 0, 0, 1])).toBe('S');
+    expect([0.95, 0.9499, 0.9, 0.8999, 0.8, 0.7999, 0.7, 0.6999].map((a) => gradeFor(a, clean))).toEqual(['S', 'A', 'A', 'B', 'B', 'C', 'C', 'D']);
+  });
+});
+
+describe('determinism', () => {
+  it('gives the same result whatever the frame rate', () => {
+    const notes = denseChart(400);
+    const play = (step: number, delay: number): unknown => {
+      const s = setup(notes);
+      const inputs: [number, number, boolean][] = [];
+      notes.forEach(([t, lane, d], i) => {
+        if (i % 13 === 6) return;
+        const at = t + ((i * 53) % 170) - 80;
+        inputs.push([at, lane, true], [t + Math.max(40, d - ((i * 31) % 160)), lane, false]);
+      });
+      inputs.sort((a, b) => a[0] - b[0]);
+      let next = 0;
+      for (let t = 0; t < s.data.lastEnd + 500; t += step) {
+        // Events reach the game late, after frames that are newer than them.
+        while (next < inputs.length && inputs[next][0] <= t - delay) {
+          const [at, lane, down] = inputs[next++];
+          if (down) s.judge.press(lane, at);
+          else s.judge.release(lane, at);
+        }
+        s.judge.advance(t);
+      }
+      return { ...s.result(), playedAt: 0 };
+    };
+    const reference = play(1, 0);
+    expect(play(6.94, 5)).toEqual(reference);
+    expect(play(16.667, 0)).toEqual(reference);
+    expect(play(16.667, 12)).toEqual(reference);
+  });
+});
