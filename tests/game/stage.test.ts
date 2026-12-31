@@ -32,6 +32,24 @@ describe('layoutStage', () => {
   });
 });
 
+describe('the 3D camera', () => {
+  // The same projection as in the vertex shader.
+  const project = (l: ReturnType<typeof layoutStage>, y: number): number =>
+    l.horizon + (l.receptor - l.horizon) / (1 + (l.receptor - y) / l.focal);
+
+  it('shows notes at the far end below the horizon and lets them leave at the bottom', () => {
+    for (const [w, h] of [[1440, 900], [390, 844], [844, 390], [2560, 1080]]) {
+      const l = layoutStage(w, h, 1, 'down', NO_INSETS, '3d');
+      expect(project(l, l.receptor)).toBeCloseTo(l.receptor);
+      expect(project(l, l.top)).toBeGreaterThan(l.horizon);
+      expect(project(l, l.top)).toBeLessThan(h * 0.35);
+      expect(Math.abs(project(l, l.bottom) - h)).toBeLessThan(2);
+      expect(l.lane * 4).toBeLessThanOrEqual(w);
+      expect(l.lane).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
 describe('planCountdown', () => {
   const grid = (bpm: number): number[] => Array.from({ length: 300 }, (_, i) => 137 + (i * 60000) / bpm);
 

@@ -12,6 +12,7 @@ import { Judge } from './judge.ts';
 import type { JudgeSink } from './judge.ts';
 import { NO_INSETS } from './layout.ts';
 import type { Insets } from './layout.ts';
+import type { ArtSource } from './scenery.ts';
 import { StageRenderer } from './renderer.ts';
 import type { StagePalette } from './renderer.ts';
 
@@ -49,6 +50,8 @@ export interface GameSessionOptions {
   reducedMotion: boolean;
   safeArea?: Insets;
   palette?: StagePalette;
+  /** Shown on the video wall behind the stage. */
+  art?: ArtSource | null;
   /** False hides score, combo and timing bar. Default true. */
   hud?: boolean;
   onEnd(result: PlayResult): void;
@@ -113,8 +116,10 @@ export class GameSession implements JudgeSink {
     this.judge = new Judge(this.data, this);
     this.autoplay = options.autoplay ? new Autoplay(this.data, this.judge) : null;
     this.renderer = new StageRenderer(
-      canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, options.safeArea, options.palette,
+      canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, options.safeArea, options.palette, settings.view,
     );
+    this.renderer.setLight(settings.stageLight);
+    this.renderer.setScene(options.art ?? null, beatmap.energy, beatmap.durationMs);
     this.renderer.hud = options.hud ?? true;
     this.renderer.reducedMotion = options.reducedMotion;
     this.renderer.approachMs = settings.approachMs;
@@ -210,6 +215,11 @@ export class GameSession implements JudgeSink {
     this.renderer.destroy();
   }
 
+  /** For artwork that arrives after the song has started. */
+  setArt(art: ArtSource): void {
+    if (this.phase !== 'destroyed') this.renderer.setScene(art, this.options.beatmap.energy, this.options.beatmap.durationMs);
+  }
+
   updateSettings(patch: Partial<Settings>): void {
     if (this.phase === 'destroyed') return;
     this.settings = { ...this.settings, ...patch };
@@ -223,6 +233,8 @@ export class GameSession implements JudgeSink {
     this.renderer.approachMs = s.approachMs;
     this.renderer.seek();
     this.renderer.setScroll(s.scroll);
+    this.renderer.setView(s.view);
+    this.renderer.setLight(s.stageLight);
     this.redraw();
   }
 

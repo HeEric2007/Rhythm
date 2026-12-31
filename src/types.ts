@@ -80,7 +80,7 @@ export type Grade = 'SS' | 'S' | 'A' | 'B' | 'C' | 'D';
 export interface Settings {
   /** KeyboardEvent.code per lane. */
   keys: [string, string, string, string];
-  /** Time a note is visible on its way to the receptors, ms (300 to 1200). */
+  /** Time a note is visible on its way to the receptors, ms (300 to 2000). */
   approachMs: number;
   /** Positive = the player hears audio late, so judge later. ms. */
   audioOffsetMs: number;
@@ -88,9 +88,11 @@ export interface Settings {
   visualOffsetMs: number;
   musicVolume: number;
   hitVolume: number;
+  view: '3d' | 'flat';
+  /** Flat view only. */
   scroll: 'down' | 'up';
-  /** 0 to 1; how dark the artwork behind the stage is. */
-  backgroundDim: number;
+  /** 0 to 1; how bright the concert behind the highway is. */
+  stageLight: number;
   /** null = follow the OS. */
   reducedMotion: boolean | null;
   showFps: boolean;

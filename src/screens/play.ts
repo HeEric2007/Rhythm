@@ -4,6 +4,7 @@ import { GameSession } from '../game/session.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
 import type { DifficultyId } from '../types.ts';
 import { button } from '../ui/controls.ts';
+import { loadArt } from '../ui/cover.ts';
 import { h } from '../ui/dom.ts';
 import { resultsScreen } from './results.ts';
 import { openSettings } from './settings.ts';
@@ -59,24 +60,11 @@ export function playScreen(song: Song, difficulty: DifficultyId, autoplay = fals
   };
 
   const pauseButton = h('button', { type: 'button', class: 'pause-button', 'aria-label': 'Pause', onClick: () => pause() }, h('i'), h('i'));
-  const backdrop = h('div', { class: 'backdrop', style: { '--dim': String(settings.backgroundDim) } });
-  if (meta.art) {
-    // Shrink the art once and let the browser stretch it: a blur filter would cost GPU time on every frame.
-    const img = new Image();
-    img.onload = () => {
-      const small = h('canvas', { width: '24', height: '14' });
-      small.getContext('2d')!.drawImage(img, 0, 0, 24, 14);
-      backdrop.append(small);
-    };
-    img.src = meta.art;
-  }
-
   const el = h(
     'main',
     { class: 'play' },
-    backdrop,
-    h('div', { class: 'play-info' }, h('b', null, meta.title), h('span', null, `${DIFFICULTY_NAME[difficulty]}${autoplay ? ', playing itself' : ''}`)),
     canvas,
+    h('div', { class: 'play-info' }, h('b', null, meta.title), h('span', null, `${DIFFICULTY_NAME[difficulty]}${autoplay ? ', playing itself' : ''}`)),
     pauseButton,
     fps,
     overlay,
@@ -102,9 +90,9 @@ export function playScreen(song: Song, difficulty: DifficultyId, autoplay = fals
         onEnd: (result) => (autoplay ? quit() : go(resultsScreen(song, result))),
         onPauseRequest: pause,
       });
+      void loadArt(meta, beatmap.energy).then((art) => session.setArt(art));
       stopListening = onSettings((next) => {
         session.updateSettings(next);
-        backdrop.style.setProperty('--dim', String(next.backgroundDim));
         fps.hidden = !next.showFps;
       });
       debug = window.setInterval(() => {

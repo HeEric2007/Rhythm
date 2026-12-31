@@ -5,13 +5,14 @@ const KEY = 'rhythm.settings';
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   keys: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'] as Settings['keys'],
-  approachMs: 550,
+  approachMs: 900,
   audioOffsetMs: 0,
   visualOffsetMs: 0,
   musicVolume: 0.8,
   hitVolume: 0.5,
+  view: '3d',
   scroll: 'down',
-  backgroundDim: 0.8,
+  stageLight: 0.7,
   reducedMotion: null,
   showFps: false,
 });
@@ -28,13 +29,14 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
   };
   return {
     keys: validKeys(r.keys) ? ([...r.keys] as Settings['keys']) : ([...base.keys] as Settings['keys']),
-    approachMs: num('approachMs', 300, 1200),
+    approachMs: num('approachMs', 300, 2000),
     audioOffsetMs: num('audioOffsetMs', -500, 500),
     visualOffsetMs: num('visualOffsetMs', -500, 500),
     musicVolume: num('musicVolume', 0, 1),
     hitVolume: num('hitVolume', 0, 1),
+    view: r.view === '3d' || r.view === 'flat' ? r.view : base.view,
     scroll: r.scroll === 'down' || r.scroll === 'up' ? r.scroll : base.scroll,
-    backgroundDim: num('backgroundDim', 0, 1),
+    stageLight: num('stageLight', 0, 1),
     reducedMotion:
       r.reducedMotion === null || typeof r.reducedMotion === 'boolean' ? r.reducedMotion : base.reducedMotion,
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,

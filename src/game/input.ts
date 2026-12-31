@@ -151,7 +151,10 @@ export class LaneInput {
       if (lane < 0 || lane > 3) return;
     } else {
       if (e.clientY - this.top < this.height * TOUCH_TOP) return;
-      lane = Math.min(3, Math.max(0, Math.floor(((e.clientX - this.left) / this.width) * 4)));
+      // A wide highway is its own guide; a narrow one leaves the thumbs too little room.
+      const drawn = this.laneWidth * 4 > this.width * 0.55;
+      const at = drawn ? (e.clientX - this.stageLeft) / this.laneWidth : ((e.clientX - this.left) / this.width) * 4;
+      lane = Math.min(3, Math.max(0, Math.floor(at)));
     }
     const slot = this.pointerId.indexOf(-1);
     if (slot < 0) return;

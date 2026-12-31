@@ -15,8 +15,13 @@ export const Glyph = {
   Early: 38,
   Late: 39,
   Count: 40,
+  /** D, C, B, A, S, SS. */
+  Rank: 44,
+  /** C, B, A, S, small. */
+  Mark: 50,
+  Combo: 54,
 } as const;
-const TOTAL = 44;
+const TOTAL = 55;
 const PAD = 2;
 
 /** All text of the stage in one texture, drawn once per layout. */
@@ -62,6 +67,10 @@ export class GlyphAtlas {
     const count = Math.round(layout.bigText * 1.5);
     const countCell = digitWidth(count);
     for (let d = 0; d < 4; d++) add(String(d), count, countCell);
+
+    for (const r of ['D', 'C', 'B', 'A', 'S', 'SS']) add(r, Math.round(layout.scoreText * 1.55));
+    for (const r of ['C', 'B', 'A', 'S']) add(r, layout.labelText);
+    add('Combo', layout.smallText);
 
     const limit = 2048;
     const xs: number[] = [];
