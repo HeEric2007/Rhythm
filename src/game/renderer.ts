@@ -705,8 +705,11 @@ export class StageRenderer {
   private readonly onResize = (entries: ResizeObserverEntry[]): void => {
     const entry = entries[entries.length - 1];
     const box = entry.devicePixelContentBoxSize?.[0];
-    if (box) this.resize(box.inlineSize, box.blockSize);
-    else this.resize(entry.contentRect.width * devicePixelRatio, entry.contentRect.height * devicePixelRatio);
+    const width = entry.contentRect.width * devicePixelRatio;
+    const height = entry.contentRect.height * devicePixelRatio;
+    // Device emulation reports this box in CSS pixels, so only take it as a rounding correction.
+    if (box && Math.abs(box.inlineSize - width) < 2) this.resize(box.inlineSize, box.blockSize);
+    else this.resize(width, height);
   };
 
   /** Real device pixels of the canvas box. */
