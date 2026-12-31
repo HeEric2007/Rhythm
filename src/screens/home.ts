@@ -1,0 +1,211 @@
+import { go, reducedMotion, type Screen } from '../app/nav.ts';
+import { demoBeatmap, LOAD_STEPS, loadSong, type LoadStep, type Song, type Source } from '../app/song.ts';
+import { GameSession } from '../game/session.ts';
+import { listTracks, removeTrack } from '../store/library.ts';
+import { bestFor } from '../store/scores.ts';
+import { getSettings } from '../store/settings.ts';
+import { parseVideoId } from '../store/youtube.ts';
+import { DIFFICULTIES, type PlayResult } from '../types.ts';
+import { button } from '../ui/controls.ts';
+import { h, time } from '../ui/dom.ts';
+import { openSettings } from './settings.ts';
+import { songScreen } from './song.ts';
+
+const STEP_LABEL: Record<LoadStep, string> = {
+  find: 'Finding the song',
+  download: 'Getting the audio',
+  listen: 'Listening for the beat',
+  chart: 'Writing four charts',
+};
+
+export function homeScreen(initial?: { source?: Source; error?: string }): Screen {
+  let session: GameSession | null = null;
+  let loading: AbortController | null = null;
+  let alive = true;
+
+  const error = h('p', { class: 'form-error', id: 'link-error', role: 'alert' });
+  const input = h('input', {
+    id: 'link', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go',
+    placeholder: 'youtube.com/watch?v=…', 'aria-describedby': 'link-error',
+  });
+  const picker = h('input', { type: 'file', accept: 'audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
+  picker.addEventListener('change', () => {
+    const file = picker.files?.[0];
+    picker.value = '';
+    if (file) void load({ kind: 'file', file });
+  });
+
+  const fail = (message: string): void => {
+    error.textContent = message;
+    input.setAttribute('aria-invalid', 'true');
+  };
+  const clearError = (): void => {
+    error.textContent = '';
+    input.removeAttribute('aria-invalid');
+  };
+  input.addEventListener('input', clearError);
+
+  const form = h(
+    'form',
+    {
+      class: 'link-form stack-12',
+      novalidate: true,
+      onSubmit: (e: Event) => {
+        e.preventDefault();
+        const id = parseVideoId(input.value);
+        if (id) void load({ kind: 'youtube', id });
+        else {
+          fail(input.value.trim() ? "That doesn't look like a YouTube link. Copy the address of a video and paste it here." : 'Paste a YouTube link first.');
+          input.focus();
+        }
+      },
+    },
+    h('label', { for: 'link' }, 'YouTube link'),
+    h('div', { class: 'link-row' }, input, button('Make chart', () => {}, { kind: 'note', type: 'submit' })),
+    error,
+    h(
+      'div',
+      { class: 'row' },
+      button('Use an audio file', () => picker.click()),
+      button('Try the demo song', () => void load({ kind: 'demo' })),
+      picker,
+    ),
+  );
+
+  const fill = h('i');
+  const steps = LOAD_STEPS.map((s) => h('li', { 'data-step': s }, STEP_LABEL[s]));
+  const progress = h(
+    'section',
+    { class: 'progress stack-16', hidden: true, 'aria-live': 'polite', 'aria-label': 'Making your chart' },
+    h('ol', null, steps),
+    h('div', { class: 'progress-track' }, fill),
+    h('div', { class: 'row' }, button('Cancel', () => loading?.abort())),
+  );
+
+  const showProgress = (step: LoadStep, ratio: number | null): void => {
+    const at = LOAD_STEPS.indexOf(step);
+    steps.forEach((li, i) => (li.dataset.state = i < at ? 'done' : i === at ? 'now' : 'next'));
+    const shares = [0.1, 0.45, 0.35, 0.1];
+    const before = shares.slice(0, at).reduce((a, b) => a + b, 0);
+    fill.style.transform = `scaleX(${before + shares[at] * (ratio ?? 0.3)})`;
+  };
+
+  async function load(source: Source): Promise<void> {
+    loading?.abort();
+    const mine = (loading = new AbortController());
+    clearError();
+    form.hidden = true;
+    progress.hidden = false;
+    fill.style.transform = 'scaleX(0)';
+    let song: Song | null = null;
+    try {
+      song = await loadSong(source, (step, ratio) => loading === mine && showProgress(step, ratio), mine.signal);
+    } catch (err) {
+      if (loading === mine && alive && !mine.signal.aborted) fail(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+    }
+    if (loading !== mine) return;
+    loading = null;
+    if (!alive) return;
+    if (song) return go(songScreen(song));
+    progress.hidden = true;
+    form.hidden = false;
+    input.focus();
+  }
+
+  const library = h('section', { class: 'library stack-12', 'aria-labelledby': 'library-title', hidden: true });
+
+  async function showLibrary(): Promise<void> {
+    const tracks = (await listTracks()).filter((t) => t.meta.id !== 'demo');
+    if (!alive) return;
+    library.hidden = tracks.length === 0;
+    library.replaceChildren(
+      h('h2', { id: 'library-title' }, 'Your songs'),
+      h(
+        'ul',
+        null,
+        tracks.map(({ meta }) => {
+          const best = DIFFICULTIES.map((d) => bestFor(meta.id, d)).reduce<PlayResult | null>((a, b) => (b && (!a || b.score > a.score) ? b : a), null);
+          return h(
+            'li',
+            null,
+            h(
+              'button',
+              { type: 'button', class: 'track', onClick: () => void load({ kind: 'saved', id: meta.id }) },
+              meta.art ? h('img', { src: meta.art, alt: '', loading: 'lazy', width: '80', height: '45' }) : h('i', { class: 'track-blank' }),
+              h('span', { class: 'track-name' }, h('b', null, meta.title), h('span', null, [meta.artist, time(meta.durationMs)].filter(Boolean).join(' · '))),
+              best ? h('span', { class: 'track-best', title: `Best: ${best.difficulty}` }, best.grade) : null,
+            ),
+            h(
+              'button',
+              { type: 'button', class: 'track-remove', 'aria-label': `Remove ${meta.title}`, onClick: async () => { await removeTrack(meta.id); void showLibrary(); } },
+              '×',
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  const canvas = h('canvas', { 'aria-hidden': 'true' });
+  const stage = h('div', { class: 'home-stage' }, canvas);
+  const el = h(
+    'main',
+    { class: 'home' },
+    h(
+      'div',
+      { class: 'home-pane' },
+      h('header', { class: 'bar' }, h('span', { class: 'wordmark' }, 'Rhythm'), button('Settings', () => openSettings(), { kind: 'quiet' })),
+      h(
+        'div',
+        { class: 'home-main' },
+        h('div', { class: 'stack-16' }, h('h1', null, 'Play any song'), h('p', { class: 'lede' }, 'Paste a YouTube link. Its beats become a four-lane chart in four difficulties.')),
+        form,
+        progress,
+        library,
+      ),
+    ),
+    stage,
+  );
+
+  const onDrag = (e: DragEvent): void => {
+    e.preventDefault();
+    el.dataset.drag = String(e.type === 'dragover');
+    const file = e.type === 'drop' ? e.dataTransfer?.files[0] : undefined;
+    if (file) void load({ kind: 'file', file });
+  };
+  // Pasting anywhere is the fastest way in.
+  const onPaste = (e: ClipboardEvent): void => {
+    if (e.target === input || form.hidden) return;
+    const text = e.clipboardData?.getData('text') ?? '';
+    if (!parseVideoId(text)) return;
+    input.value = text.trim();
+    form.requestSubmit();
+  };
+
+  return {
+    el,
+    async enter() {
+      document.title = 'Rhythm: play any song';
+      for (const type of ['dragover', 'dragleave', 'drop'] as const) window.addEventListener(type, onDrag);
+      window.addEventListener('paste', onPaste);
+      if (initial?.error) fail(initial.error);
+      if (initial?.source) void load(initial.source);
+      else if (matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
+      void showLibrary();
+      const beatmap = await demoBeatmap();
+      if (!alive) return;
+      session = new GameSession({
+        canvas, touchTarget: stage, beatmap, chart: beatmap.charts.hard, settings: { ...getSettings(), approachMs: 900, scroll: 'down', showFps: false },
+        trackId: 'demo', autoplay: true, silent: true, loop: true, hud: false, reducedMotion: reducedMotion(), onEnd() {}, onPauseRequest() {},
+      });
+      session.start();
+    },
+    leave() {
+      alive = false;
+      loading?.abort();
+      session?.destroy();
+      for (const type of ['dragover', 'dragleave', 'drop'] as const) window.removeEventListener(type, onDrag);
+      window.removeEventListener('paste', onPaste);
+    },
+  };
+}
