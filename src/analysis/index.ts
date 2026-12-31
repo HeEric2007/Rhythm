@@ -4,7 +4,7 @@ import { ANALYSIS_RATE, FPS, detectOnsets, extractFeatures, frameTime, type Feat
 import { trackBeats, type BeatGrid } from './tempo.ts';
 import { clamp, hashAudio, percentile, resample } from './util.ts';
 
-export const BEATMAP_VERSION = 1;
+export const BEATMAP_VERSION = 3;
 
 const ENERGY_POINTS = 200;
 const PREVIEW_SECONDS = 15;
