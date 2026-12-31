@@ -1,0 +1,460 @@
+import { FramePacer, SongClock } from '../audio/clock.ts';
+import type { AudioEngine } from '../audio/engine.ts';
+import { HitSounds } from '../audio/hitsounds.ts';
+import type { Beatmap, Chart, Judgement, PlayResult, Settings } from '../types.ts';
+import { loadStageFont } from './atlas.ts';
+import { Autoplay } from './autoplay.ts';
+import { ChartData } from './chart-data.ts';
+import { planCountdown } from './countdown.ts';
+import type { Countdown } from './countdown.ts';
+import { LaneInput } from './input.ts';
+import { Judge } from './judge.ts';
+import type { JudgeSink } from './judge.ts';
+import { NO_INSETS } from './layout.ts';
+import type { Insets } from './layout.ts';
+import { StageRenderer } from './renderer.ts';
+import type { StagePalette } from './renderer.ts';
+
+const LEAD_IN_MS = 1800;
+/** Even songs whose first note is late get a moment before the music. */
+const MIN_LEAD_MS = 600;
+const OUTRO_MS = 1200;
+const LONG_OUTRO_MS = 2500;
+const END_FADE_MS = 600;
+const FADE_IN_MS = 300;
+/** The highway glides back to where the countdown starts. */
+const REWIND_MS = 350;
+/** Autoplay sounds are scheduled this far ahead, so that they are exactly on time. */
+const LOOKAHEAD_MS = 120;
+/** Losing a shorter combo is not worth a sound. */
+const BREAK_SOUND_COMBO = 10;
+const METER = 240;
+
+export interface GameSessionOptions {
+  canvas: HTMLCanvasElement;
+  /** Receives the touches; its lower part is split into four lanes. */
+  touchTarget: HTMLElement;
+  /** Both are required unless `silent`. */
+  engine?: AudioEngine;
+  buffer?: AudioBuffer;
+  chart: Chart;
+  beatmap: Beatmap;
+  settings: Settings;
+  trackId: string;
+  autoplay?: boolean;
+  /** Run without audio, from performance.now(). */
+  silent?: boolean;
+  /** Start over at the end instead of calling onEnd. */
+  loop?: boolean;
+  reducedMotion: boolean;
+  safeArea?: Insets;
+  palette?: StagePalette;
+  /** False hides score, combo and timing bar. Default true. */
+  hud?: boolean;
+  onEnd(result: PlayResult): void;
+  /** The session has paused itself (hidden tab, lost focus, audio interrupted). */
+  onPauseRequest(): void;
+}
+
+export interface SessionStats {
+  fps: number;
+  /** Longest time between two frames among the last 240. */
+  worstFrameMs: number;
+  /** Script time per frame, mean and maximum of the last 240. */
+  cpuMs: number;
+  cpuWorstMs: number;
+  /** Noise of the raw audio clock, and what the filtered clock still has to correct. */
+  clockJitterMs: number;
+  clockErrorMs: number;
+  songMs: number;
+  result: PlayResult;
+}
+
+type Phase = 'idle' | 'playing' | 'paused' | 'ended' | 'destroyed';
+
+export class GameSession implements JudgeSink {
+  private phase: Phase = 'idle';
+  private readonly options: GameSessionOptions;
+  private settings: Settings;
+  private readonly data: ChartData;
+  private readonly judge: Judge;
+  private readonly renderer: StageRenderer;
+  private readonly autoplay: Autoplay | null;
+  private readonly input: LaneInput | null = null;
+  private readonly sounds: HitSounds | null = null;
+  private readonly engine: AudioEngine | null = null;
+  private readonly clock: SongClock;
+  private readonly pacer = new FramePacer();
+  private unsubscribe: (() => void) | null = null;
+
+  private raf = 0;
+  /** Song time of the current frame, and the furthest one reached. */
+  private song = 0;
+  private frontier = 0;
+  private fadeFrom = -Infinity;
+  private countdown: Countdown | null = null;
+  private rewindUntil = 0;
+  private soundNext = 0;
+  private endAt = 0;
+  private fading = false;
+  private stoppedAt = 0;
+
+  private lastFrame = 0;
+  private readonly frameTimes = new Float32Array(METER);
+  private readonly cpuTimes = new Float32Array(METER);
+  private meterHead = 0;
+  private meterCount = 0;
+
+  constructor(options: GameSessionOptions) {
+    const { canvas, touchTarget, chart, beatmap, settings } = options;
+    this.options = options;
+    this.settings = { ...settings };
+    this.data = new ChartData(chart);
+    this.judge = new Judge(this.data, this);
+    this.autoplay = options.autoplay ? new Autoplay(this.data, this.judge) : null;
+    this.renderer = new StageRenderer(
+      canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, options.safeArea, options.palette,
+    );
+    this.renderer.hud = options.hud ?? true;
+    this.renderer.reducedMotion = options.reducedMotion;
+    this.renderer.approachMs = settings.approachMs;
+    this.renderer.onLayout = this.onLayout;
+    this.renderer.onContextLost = () => {
+      if (!this.autoplay) this.interrupt();
+    };
+
+    const last = this.data.lastEnd;
+    const songEnd = options.buffer ? options.buffer.duration * 1000 : beatmap.durationMs;
+    this.endAt = Math.max(last + OUTRO_MS, Math.min(songEnd, last + LONG_OUTRO_MS));
+
+    if (options.silent) {
+      this.clock = new SongClock();
+    } else {
+      const { engine, buffer } = options;
+      if (!engine || !buffer) throw new Error('GameSession needs an engine and a buffer unless it is silent.');
+      this.engine = engine;
+      this.clock = engine.clock;
+      engine.setEffectsVolume(settings.hitVolume);
+      this.sounds = new HitSounds(engine);
+      this.unsubscribe = engine.onStateChange((running) => {
+        if (!running) this.interrupt();
+      });
+    }
+    if (!this.autoplay) {
+      // Before LaneInput: pausing first keeps its release-on-blur from dropping holds.
+      window.addEventListener('blur', this.interrupt);
+      document.addEventListener('visibilitychange', this.onVisibility);
+      this.input = new LaneInput({
+        keys: settings.keys,
+        touchTarget,
+        press: (lane, at) => this.press(lane, at),
+        release: (lane, at) => this.release(lane, at),
+      });
+    }
+    this.onLayout();
+  }
+
+  // -------------------------------------------------------------- controls
+
+  /** Resolves when the song is running. Call from a user gesture the first time. */
+  async start(): Promise<void> {
+    if (this.phase !== 'idle') return;
+    await Promise.all([loadStageFont(), this.engine?.unlock()]);
+    if (this.phase !== 'idle') return;
+    this.renderer.refreshAtlas();
+    this.begin(true);
+  }
+
+  restart(): void {
+    if (this.phase === 'destroyed' || this.phase === 'idle') return;
+    void this.engine?.unlock();
+    this.begin(false);
+  }
+
+  pause(): void {
+    if (this.phase !== 'playing') return;
+    this.phase = 'paused';
+    this.engine?.pause();
+    this.stoppedAt = performance.now();
+    this.judge.suspend(this.frontier - this.settings.audioOffsetMs);
+    if (this.input) {
+      this.input.releaseAll();
+      this.input.enabled = false;
+    }
+  }
+
+  resume(): void {
+    if (this.phase !== 'paused') return;
+    this.countdown = planCountdown(this.frontier, this.options.beatmap.beats);
+    this.play(this.countdown.from, REWIND_MS, 250);
+    this.rewindUntil = performance.now() + REWIND_MS;
+    this.renderer.seek();
+    this.soundNext = this.firstPending();
+    this.fading = false;
+    this.phase = 'playing';
+    if (this.input) this.input.enabled = true;
+    this.run();
+  }
+
+  destroy(): void {
+    if (this.phase === 'destroyed') return;
+    this.phase = 'destroyed';
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    window.removeEventListener('blur', this.interrupt);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.unsubscribe?.();
+    this.input?.destroy();
+    this.engine?.stop(150);
+    this.sounds?.destroy();
+    this.renderer.destroy();
+  }
+
+  updateSettings(patch: Partial<Settings>): void {
+    if (this.phase === 'destroyed') return;
+    this.settings = { ...this.settings, ...patch };
+    const s = this.settings;
+    if (patch.keys) this.input?.setKeys(s.keys);
+    if (patch.reducedMotion !== undefined) {
+      this.renderer.reducedMotion = s.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    this.engine?.setMusicVolume(s.musicVolume);
+    this.engine?.setEffectsVolume(s.hitVolume);
+    this.renderer.approachMs = s.approachMs;
+    this.renderer.seek();
+    this.renderer.setScroll(s.scroll);
+    this.redraw();
+  }
+
+  /** For when the insets change, e.g. on rotation. */
+  setSafeArea(insets: Insets = NO_INSETS): void {
+    if (this.phase !== 'destroyed') this.renderer.setSafeArea(insets);
+  }
+
+  stats(): SessionStats {
+    let sum = 0;
+    let worst = 0;
+    let cpu = 0;
+    let cpuWorst = 0;
+    const n = this.meterCount;
+    for (let i = 0; i < n; i++) {
+      sum += this.frameTimes[i];
+      worst = Math.max(worst, this.frameTimes[i]);
+      cpu += this.cpuTimes[i];
+      cpuWorst = Math.max(cpuWorst, this.cpuTimes[i]);
+    }
+    return {
+      fps: sum > 0 ? (1000 * n) / sum : 0,
+      worstFrameMs: worst,
+      cpuMs: n ? cpu / n : 0,
+      cpuWorstMs: cpuWorst,
+      clockJitterMs: this.clock.jitterMs,
+      clockErrorMs: this.clock.errorMs,
+      songMs: this.song,
+      result: this.result(),
+    };
+  }
+
+  // ----------------------------------------------------------- judge events
+
+  onJudge(judgement: Judgement, lane: number, error: number, tail: boolean): void {
+    this.renderer.judged(judgement, lane, error, tail, performance.now());
+    if (!this.sounds || judgement === 4) return;
+    if (tail) this.sounds.tail(lane);
+    else if (!this.autoplay) this.sounds.hit(lane, judgement);
+  }
+
+  onComboBreak(combo: number): void {
+    if (combo >= BREAK_SOUND_COMBO) this.sounds?.comboBreak();
+  }
+
+  // ----------------------------------------------------------------- frame
+
+  private readonly tick = (timestamp: number): void => {
+    this.raf = requestAnimationFrame(this.tick);
+    const started = performance.now();
+    const now = this.pacer.next(timestamp);
+    const gap = timestamp - this.lastFrame;
+    this.lastFrame = timestamp;
+
+    if (this.phase === 'playing') this.step(now, gap);
+    if (this.phase === 'destroyed') return; // onEnd may have torn us down
+    this.draw(now);
+    // Effects have faded: nothing moves until the player is back.
+    if (this.phase !== 'playing' && started - this.stoppedAt > 700) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+
+    this.frameTimes[this.meterHead] = gap;
+    this.cpuTimes[this.meterHead] = performance.now() - started;
+    this.meterHead = (this.meterHead + 1) % METER;
+    if (this.meterCount < METER) this.meterCount++;
+  };
+
+  private step(now: number, gap: number): void {
+    if (this.engine) this.engine.sampleClock();
+    // A hidden tab gets no frames; without audio, time should stand still meanwhile.
+    else if (gap > 250) this.clock.start(this.song, now);
+    const song = this.clock.frame(now);
+    this.song = song;
+    const t = song - this.settings.audioOffsetMs;
+    if (this.autoplay) {
+      this.autoplay.step(t);
+      if (this.sounds) this.scheduleSounds(song);
+      for (let lane = 0; lane < 4; lane++) {
+        if (this.autoplay.down[lane]) this.renderer.press(lane);
+        else this.renderer.release(lane, now);
+      }
+    }
+    this.judge.advance(t);
+    if (song >= this.frontier) {
+      this.frontier = song;
+      this.countdown = null;
+    }
+    if (this.engine && !this.fading && song >= this.endAt - END_FADE_MS) {
+      this.fading = true;
+      this.engine.stop(END_FADE_MS);
+    }
+    if (song >= this.endAt) this.finish();
+  }
+
+  private draw(now: number): void {
+    const r = this.renderer;
+    const { song, countdown } = this;
+    r.score = this.judge.score;
+    r.accuracy = this.judge.accuracy;
+    r.combo = this.judge.combo;
+    r.songProgress = Math.min(1, Math.max(0, song / this.endAt));
+
+    let shown = song;
+    r.countdown = 0;
+    if (countdown) {
+      const left = (this.rewindUntil - now) / REWIND_MS;
+      if (left > 0 && !r.reducedMotion) {
+        const k = 1 - Math.min(1, left);
+        const ease = k < 0.5 ? 4 * k * k * k : 1 - (2 - 2 * k) ** 3 / 2;
+        shown = this.frontier + (song - this.frontier) * ease;
+      }
+      const beat = (song - countdown.from) / countdown.step;
+      if (beat >= 0 && beat < 3) {
+        r.countdown = 3 - Math.floor(beat);
+        r.countPhase = beat % 1;
+      }
+    }
+    const fadeIn = (now - this.fadeFrom) / FADE_IN_MS;
+    const fadeOut = (this.endAt - song) / FADE_IN_MS;
+    r.fade = Math.min(1, Math.max(0, fadeIn), Math.max(0, fadeOut));
+    // What the player hears is `audioOffset` late, so the picture follows it too.
+    r.render(now, shown - this.settings.audioOffsetMs - this.settings.visualOffsetMs);
+  }
+
+  // ------------------------------------------------------------- internals
+
+  private begin(fade: boolean): void {
+    this.judge.reset();
+    this.autoplay?.reset();
+    this.renderer.reset();
+    this.soundNext = 0;
+    this.countdown = null;
+    this.fading = false;
+    const first = this.data.count ? this.data.times[0] : 0;
+    const lead = Math.max(MIN_LEAD_MS, Math.max(LEAD_IN_MS, this.settings.approachMs + MIN_LEAD_MS) - first);
+    this.song = -lead;
+    this.frontier = -lead;
+    this.fadeFrom = fade ? performance.now() : -Infinity;
+    this.play(0, lead, 0);
+    if (this.input) {
+      this.input.releaseAll();
+      this.input.enabled = true;
+    }
+    this.phase = 'playing';
+    this.run();
+  }
+
+  /** Song time starts at `at - lead`; music is heard from `at`. */
+  private play(at: number, lead: number, fadeInMs: number): void {
+    if (this.engine) {
+      void this.engine.unlock();
+      this.engine.play(this.options.buffer!, {
+        atMs: at, leadInMs: lead, volume: this.settings.musicVolume, fadeInMs,
+      });
+    } else {
+      this.clock.lock();
+      this.clock.start(at - lead, performance.now());
+    }
+  }
+
+  private run(): void {
+    if (this.raf) return;
+    this.pacer.reset();
+    this.lastFrame = performance.now();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  private redraw(): void {
+    // A running loop draws anyway, but a resize clears the canvas right now.
+    if (this.phase !== 'idle' && this.phase !== 'destroyed') this.draw(performance.now());
+  }
+
+  private finish(): void {
+    this.judge.advance(Infinity);
+    if (this.options.loop) {
+      this.begin(true);
+      return;
+    }
+    this.phase = 'ended';
+    this.stoppedAt = performance.now();
+    if (this.input) this.input.enabled = false;
+    this.options.onEnd(this.result());
+  }
+
+  private result(): PlayResult {
+    return this.judge.result(this.options.trackId, this.options.chart.difficulty);
+  }
+
+  private press(lane: number, at: number): void {
+    this.renderer.press(lane);
+    if (this.phase === 'playing') this.judge.press(lane, this.clock.at(at) - this.settings.audioOffsetMs);
+  }
+
+  private release(lane: number, at: number): void {
+    this.renderer.release(lane, at);
+    if (this.phase === 'playing') this.judge.release(lane, this.clock.at(at) - this.settings.audioOffsetMs);
+  }
+
+  private scheduleSounds(song: number): void {
+    const { times, lanes, count } = this.data;
+    while (this.soundNext < count && times[this.soundNext] <= song + LOOKAHEAD_MS) {
+      const i = this.soundNext++;
+      if (times[i] > song - 60) this.sounds!.hit(lanes[i], 0, this.engine!.contextTimeFor(times[i]));
+    }
+  }
+
+  private firstPending(): number {
+    const { times, count } = this.data;
+    let i = 0;
+    while (i < count && times[i] <= this.frontier) i++;
+    return i;
+  }
+
+  private readonly interrupt = (): void => {
+    if (this.phase !== 'playing') return;
+    this.pause();
+    this.options.onPauseRequest();
+  };
+
+  private readonly onVisibility = (): void => {
+    if (document.hidden) this.interrupt();
+  };
+
+  private readonly onLayout = (): void => {
+    if (this.input) {
+      const { left, top, width, height } = this.options.touchTarget.getBoundingClientRect();
+      const { layout } = this.renderer;
+      const stage = this.options.canvas.getBoundingClientRect().left + layout.left / layout.scale;
+      this.input.setBounds(left, top, width, height, stage, layout.lane / layout.scale);
+    }
+    this.redraw();
+  };
+}
