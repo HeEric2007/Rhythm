@@ -1,0 +1,123 @@
+import { go, reducedMotion, type Screen } from '../app/nav.ts';
+import type { Song } from '../app/song.ts';
+import { recordResult } from '../store/scores.ts';
+import { getSettings, updateSettings } from '../store/settings.ts';
+import type { PlayResult } from '../types.ts';
+import { button } from '../ui/controls.ts';
+import { h, number, percent } from '../ui/dom.ts';
+import { playScreen } from './play.ts';
+import { DIFFICULTY_NAME, songScreen } from './song.ts';
+
+const LABELS = ['Perfect', 'Great', 'Good', 'OK', 'Miss'] as const;
+const SPREAD = 120;
+const BINS = 48;
+
+const median = (xs: number[]): number => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : 0;
+};
+
+export function resultsScreen(song: Song, result: PlayResult): Screen {
+  const { isBest, previous } = recordResult(result);
+  const total = Math.max(1, result.counts.reduce((a, b) => a + b, 0));
+  const again = (): void => go(playScreen(song, result.difficulty));
+  const back = (): void => go(songScreen(song, result.difficulty));
+
+  const score = h('output', { class: 'score num', 'aria-label': number(result.score) }, number(result.score));
+  const verdict = result.fullCombo ? 'Full combo' : isBest && previous ? 'New best' : null;
+  const compare =
+    previous && isBest ? `${number(result.score - previous.score)} more than your last best`
+    : previous && !isBest ? `Your best is ${number(previous.score)}` : null;
+
+  const el = h(
+    'main',
+    { class: 'results' },
+    h('header', { class: 'results-head' }, h('b', null, song.meta.title), h('span', { class: 'muted' }, DIFFICULTY_NAME[result.difficulty])),
+    h(
+      'section',
+      { class: 'results-hero' },
+      h('p', { class: 'grade', 'data-grade': result.grade, 'aria-label': `Grade ${result.grade}` }, result.grade),
+      h(
+        'div',
+        { class: 'stack-8' },
+        score,
+        h('p', { class: 'results-line num' }, `${percent(result.accuracy)} accuracy, ${result.maxCombo}× best combo`),
+        verdict || compare ? h('p', { class: 'muted num' }, verdict ? h('b', { class: 'verdict' }, verdict) : null, verdict && compare ? '. ' : null, compare) : null,
+      ),
+    ),
+    h(
+      'div',
+      { class: 'results-panes' },
+      h(
+        'section',
+        { class: 'stack-16', 'aria-labelledby': 'hits-title' },
+        h('h2', { id: 'hits-title' }, 'Hits'),
+        h(
+          'dl',
+          { class: 'tally num' },
+          LABELS.map((label, i) =>
+            h('div', { 'data-j': i }, h('dt', null, label), h('dd', null, String(result.counts[i])), h('i', { style: { '--share': String(result.counts[i] / total) } })),
+          ),
+        ),
+      ),
+      timing(result),
+    ),
+    h('div', { class: 'row' }, button('Play again', again, { kind: 'note', hint: 'Enter' }), button('Back to song', back, { hint: 'Esc' })),
+  );
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape') back();
+    else if (e.code === 'Backquote' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))) again();
+    else return;
+    e.preventDefault();
+  };
+
+  let frame = 0;
+  return {
+    el,
+    enter() {
+      document.title = `${result.grade} on ${song.meta.title} · Rhythm`;
+      window.addEventListener('keydown', onKey);
+      if (reducedMotion()) return;
+      const start = performance.now();
+      const count = (now: number): void => {
+        const x = Math.min(1, Math.max(0, (now - start) / 900));
+        score.textContent = number(result.score * (1 - (1 - x) ** 4));
+        if (x < 1) frame = requestAnimationFrame(count);
+      };
+      frame = requestAnimationFrame(count);
+    },
+    leave() {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', onKey);
+    },
+  };
+}
+
+function timing(result: PlayResult): HTMLElement {
+  const bins = new Array<number>(BINS).fill(0);
+  for (const e of result.errors) bins[Math.min(BINS - 1, Math.max(0, Math.floor(((e + SPREAD) / (2 * SPREAD)) * BINS)))]++;
+  const top = Math.max(1, ...bins);
+  const mid = median(result.errors);
+  const side = Math.abs(mid) < 3 ? 'right on the beat' : `${Math.abs(Math.round(mid))} ms ${mid < 0 ? 'early' : 'late'}`;
+
+  const advice = h('div', { class: 'row' });
+  if (result.errors.length >= 30 && Math.abs(mid) >= 8) {
+    const fix = button(`Shift timing by ${Math.round(mid) > 0 ? '+' : '−'}${Math.abs(Math.round(mid))} ms`, () => {
+      updateSettings({ audioOffsetMs: getSettings().audioOffsetMs + Math.round(mid) });
+      advice.replaceChildren(h('p', { class: 'muted', role: 'status' }, 'Timing shifted. It applies from your next play.'));
+    });
+    advice.append(fix);
+  }
+
+  return h(
+    'section',
+    { class: 'stack-16', 'aria-labelledby': 'timing-title' },
+    h('h2', { id: 'timing-title' }, 'Timing'),
+    h('div', { class: 'histogram', 'aria-hidden': 'true' }, bins.map((n) => h('i', { style: { '--v': String(n / top) } }))),
+    h('div', { class: 'histogram-axis muted' }, h('span', null, 'Early'), h('span', null, 'Late')),
+    h('p', null, result.errors.length ? `Your typical hit was ${side}.` : 'No hits to measure.'),
+    advice,
+  );
+}
