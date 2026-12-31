@@ -1,0 +1,106 @@
+/** Contracts shared by the analyser, the game engine, the server and the UI. */
+
+export const LANES = 4;
+export type Lane = 0 | 1 | 2 | 3;
+
+export type DifficultyId = 'easy' | 'normal' | 'hard' | 'expert';
+export const DIFFICULTIES: readonly DifficultyId[] = ['easy', 'normal', 'hard', 'expert'];
+
+/** All chart times are milliseconds from the start of the audio file. */
+export interface Note {
+  /** Head time, ms. */
+  t: number;
+  lane: Lane;
+  /** Hold length in ms. 0 means a tap. */
+  d: number;
+}
+
+export interface Chart {
+  difficulty: DifficultyId;
+  /** Sorted by t, then lane. Never overlapping within a lane. */
+  notes: Note[];
+  /** Star rating, roughly 1 (gentle) to 8 (brutal). */
+  stars: number;
+  /** Mean notes per second between the first and last note. */
+  nps: number;
+}
+
+export interface Beatmap {
+  /** Bump when the generator changes so that stored maps are regenerated. */
+  version: number;
+  /** Median tempo, rounded to 2 decimals. */
+  bpm: number;
+  /** Beat times, ms. Evenly spaced when `steady`, tracked otherwise. */
+  beats: number[];
+  /** Index into `beats` of the first downbeat (0 to 3); 4/4 is assumed. */
+  downbeat: number;
+  steady: boolean;
+  /** Song loudness contour, 0 to 1, 200 evenly spaced points; drives the UI. */
+  energy: number[];
+  /** Start of the most energetic passage, ms. Used for the menu preview. */
+  previewAt: number;
+  durationMs: number;
+  charts: Record<DifficultyId, Chart>;
+}
+
+export type AnalysisStage = 'listening' | 'tempo' | 'charting';
+
+export interface TrackMeta {
+  /** `yt:<videoId>`, `file:<sha256 prefix>` or `demo`. */
+  id: string;
+  title: string;
+  artist: string;
+  durationMs: number;
+  /** Same-origin artwork URL, or null. */
+  art: string | null;
+}
+
+/** 0 = perfect … 4 = miss. The order is relied on by lookup tables. */
+export const JUDGEMENTS = ['perfect', 'great', 'good', 'ok', 'miss'] as const;
+export type Judgement = 0 | 1 | 2 | 3 | 4;
+
+export interface PlayResult {
+  trackId: string;
+  difficulty: DifficultyId;
+  score: number;
+  /** 0 to 1. */
+  accuracy: number;
+  maxCombo: number;
+  /** Count per judgement, indexed by Judgement. */
+  counts: [number, number, number, number, number];
+  /** Signed hit errors in ms (negative = early), heads only, in play order. */
+  errors: number[];
+  fullCombo: boolean;
+  grade: Grade;
+  playedAt: number;
+}
+
+export type Grade = 'SS' | 'S' | 'A' | 'B' | 'C' | 'D';
+
+export interface Settings {
+  /** KeyboardEvent.code per lane. */
+  keys: [string, string, string, string];
+  /** Time a note is visible on its way to the receptors, ms (300 to 1200). */
+  approachMs: number;
+  /** Positive = the player hears audio late, so judge later. ms. */
+  audioOffsetMs: number;
+  /** Positive = draw notes later. ms. */
+  visualOffsetMs: number;
+  musicVolume: number;
+  hitVolume: number;
+  scroll: 'down' | 'up';
+  /** 0 to 1; how dark the artwork behind the stage is. */
+  backgroundDim: number;
+  /** null = follow the OS. */
+  reducedMotion: boolean | null;
+  showFps: boolean;
+}
+
+/** Messages on GET /api/tracks/:id/events (server-sent events, JSON data). */
+export type TrackEvent =
+  | { type: 'progress'; phase: 'lookup' | 'download'; ratio: number }
+  | { type: 'ready'; meta: TrackMeta; audioUrl: string }
+  | { type: 'error'; code: TrackErrorCode; message: string };
+
+export type TrackErrorCode =
+  | 'bad_link' | 'unavailable' | 'too_long' | 'live' | 'blocked' | 'busy' | 'not_configured' | 'failed';
