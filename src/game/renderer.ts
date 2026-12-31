@@ -17,6 +17,8 @@ export interface StagePalette {
   separator: string;
   separatorAlpha: number;
   outerNote: string;
+  /** Fill of the outer circles, strong enough to stand apart from their white rim. */
+  outerDisc: string;
   innerNote: string;
   /** Sides of the notes and the light they give off. */
   outerGlow: string;
@@ -29,10 +31,11 @@ export interface StagePalette {
 
 export const StagePalette: StagePalette = {
   highway: '#131a2b',
-  highwayAlpha: 0.95,
+  highwayAlpha: 0.97,
   separator: '#ffffff',
   separatorAlpha: 0.06,
   outerNote: '#dfe9ff',
+  outerDisc: '#4d94ff',
   innerNote: '#ffb938',
   outerGlow: '#4b86ff',
   innerGlow: '#ff7d14',
@@ -42,9 +45,8 @@ export const StagePalette: StagePalette = {
 };
 
 /** Indices into the colour table. Judgements are JUDGE + n. */
-const C = { Highway: 0, Line: 1, Outer: 2, Inner: 3, Text: 4, Muted: 5, Judge: 6, OuterGlow: 11, InnerGlow: 12, White: 13 } as const;
-const LANE_COLOR = [C.Outer, C.Inner, C.Inner, C.Outer] as const;
-const LANE_GLOW = [C.OuterGlow, C.InnerGlow, C.InnerGlow, C.OuterGlow] as const;
+const C = { Highway: 0, Line: 1, Outer: 2, Inner: 3, Text: 4, Muted: 5, Judge: 6, OuterGlow: 11, InnerGlow: 12, White: 13, Disc: 14 } as const;
+const LANE_DISC = [C.Disc, C.Inner, C.Inner, C.Disc] as const;
 
 const MAX_DPR = 2.5;
 const CAPACITY = 4000;
@@ -104,7 +106,7 @@ export class StageRenderer {
   private readonly beats: Float64Array;
   private readonly downbeat: number;
   private readonly palette: StagePalette;
-  private readonly colors = new Float32Array(3 * 14);
+  private readonly colors = new Float32Array(3 * 15);
   private safe: Insets;
   private scroll: 'down' | 'up';
   private view: View;
@@ -155,7 +157,7 @@ export class StageRenderer {
     scroll: 'down' | 'up',
     safe: Insets = NO_INSETS,
     palette: StagePalette = StagePalette,
-    view: View = '3d',
+    view: View = 'stage',
   ) {
     const gl = canvas.getContext('webgl2', {
       alpha: true,
@@ -176,8 +178,8 @@ export class StageRenderer {
     this.safe = safe;
     this.view = view;
     this.palette = palette;
-    const { highway, separator, outerNote, innerNote, text, muted, judgements, outerGlow, innerGlow } = palette;
-    [highway, separator, outerNote, innerNote, text, muted, ...judgements, outerGlow, innerGlow, '#ffffff'].forEach((hex, i) => {
+    const { highway, separator, outerNote, innerNote, text, muted, judgements, outerGlow, innerGlow, outerDisc } = palette;
+    [highway, separator, outerNote, innerNote, text, muted, ...judgements, outerGlow, innerGlow, '#ffffff', outerDisc].forEach((hex, i) => {
       const v = parseInt(hex.slice(1), 16);
       this.colors.set([(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255], i * 3);
     });
@@ -305,11 +307,13 @@ export class StageRenderer {
     const pulse = this.reducedMotion ? 0.4 : (1 - (beat - Math.floor(beat))) ** 3;
     this.n = 0;
     this.drawHighway(t, pulse);
+    const counting = this.countdown > 0;
+    // The combo lies under the notes, so it never hides one.
+    if (this.hud && !counting) this.drawCombo(now);
     this.drawLanes(now);
     this.drawNotes(t, now);
     this.drawBursts(now);
-    if (this.countdown > 0) this.drawCountdown();
-    else if (this.hud) this.drawCombo(now);
+    if (counting) this.drawCountdown();
     if (this.hud) {
       this.drawErrorBar(now);
       this.drawScore(now);
@@ -401,7 +405,7 @@ export class StageRenderer {
     b[o + 3] = l.bottom - l.top;
     b[o + 11] = this.palette.highwayAlpha;
     // Dark glass: the video wall shows through where the highway begins.
-    if (deep) b[o + 12] = 0.72;
+    if (deep) b[o + 12] = 0.86;
 
     const speed = l.travel / this.approachMs;
     const past = (l.dir === 1 ? l.bottom - l.receptor : l.receptor - l.top) / speed;
@@ -417,20 +421,7 @@ export class StageRenderer {
       b[o + 1] = y - line / 2;
       b[o + 2] = width;
       b[o + 3] = line;
-      b[o + 11] = (deep ? (bar ? 0.3 : 0.1) : 0.09) * near;
-      if (!deep || this.reducedMotion) continue;
-      // Lights running down both edges show the speed and the beat.
-      for (let side = 0; side < 2; side++) {
-        o = this.quad(bar ? C.InnerGlow : C.OuterGlow, Space.Plane);
-        b[o] = (side ? l.left + width : l.left) - 5 * s;
-        b[o + 1] = y - 30 * s;
-        b[o + 2] = 10 * s;
-        b[o + 3] = 60 * s;
-        b[o + 4] = 5 * s;
-        b[o + 6] = 8 * s;
-        b[o + 7] = 1;
-        b[o + 11] = near;
-      }
+      b[o + 11] = (deep ? (bar ? 0.16 : 0.06) : 0.09) * near;
     }
     for (let i = 0; i < 5; i++) {
       const edge = i === 0 || i === 4;
@@ -466,80 +457,62 @@ export class StageRenderer {
     const { scale: s } = l;
     const deep = l.focal > 0;
     const x0 = l.left + (l.lane - l.noteW) / 2;
-    const y0 = l.receptor - l.noteH / 2;
     const beamLength = Math.round(l.travel * (deep ? 0.75 : 0.5));
-    const radius = 5 * s;
-    if (deep) {
-      // The line to hit, across the whole highway.
-      let o = this.quad(C.OuterGlow, Space.Plane);
-      b[o] = l.left;
-      b[o + 1] = y0;
-      b[o + 2] = l.lane * 4;
-      b[o + 3] = l.noteH;
-      b[o + 6] = 18 * s;
-      b[o + 7] = 1;
-      b[o + 11] = 0.22;
-      for (let edge = 0; edge < 2; edge++) {
-        o = this.quad(C.Outer, Space.Plane);
-        b[o] = l.left;
-        b[o + 1] = (edge ? y0 + l.noteH + 5 * s : y0 - 5 * s) - 1.5 * s;
-        b[o + 2] = l.lane * 4;
-        b[o + 3] = 3 * s;
-        b[o + 11] = 0.8;
-      }
-    }
     for (let lane = 0; lane < 4; lane++) {
-      const color = LANE_COLOR[lane];
+      const color = LANE_DISC[lane];
       const age = Math.max(0, now - this.laneUpAt[lane]) / BEAM_MS;
       const lit = this.laneDown[lane] ? 1 : age < 1 ? (1 - age) * (1 - age) : 0;
       if (lit > 0 && !this.reducedMotion) {
         // A long fade towards the notes and a short one behind the receptor.
         for (let part = 0; part < 2; part++) {
           const above = (part === 0) === (l.dir === 1);
-          const length = part === 0 ? beamLength : l.noteH * 1.5;
-          const o = this.quad(deep ? LANE_GLOW[lane] : color, Space.Plane);
+          const length = part === 0 ? beamLength : l.noteH;
+          const o = this.quad(color, Space.Plane);
           b[o] = l.left + lane * l.lane + s;
           b[o + 1] = Math.round(above ? l.receptor - length : l.receptor);
           b[o + 2] = l.lane - 2 * s;
           b[o + 3] = length;
           b[o + 7] = 0.6;
-          b[o + 11] = (deep ? 0.42 : 0.2) * lit;
+          b[o + 11] = (deep ? 0.28 : 0.2) * lit;
           b[o + 12] = above ? 0 : 1;
           b[o + 13] = above ? 1 : 0;
         }
       }
-      let o = this.quad(color, Space.Plane);
-      b[o] = x0 + lane * l.lane;
-      b[o + 1] = y0;
-      b[o + 2] = l.noteW;
-      b[o + 3] = l.noteH;
-      b[o + 4] = radius;
-      b[o + 11] = 0.06 + 0.5 * lit;
-      o = this.quad(color, Space.Plane);
-      b[o] = x0 + lane * l.lane;
-      b[o + 1] = y0;
-      b[o + 2] = l.noteW;
-      b[o + 3] = l.noteH;
-      b[o + 4] = radius;
-      b[o + 5] = 2.5 * s;
-      b[o + 11] = 0.6 + 0.4 * lit;
+      this.disc(color, x0 + lane * l.lane, l.receptor, l.noteW, 0, 0.06 + 0.5 * lit);
+      this.disc(color, x0 + lane * l.lane, l.receptor, l.noteW, 4 * s, 0.65 + 0.35 * lit);
     }
+  }
+
+  /** A circle that faces the player, `size` wide, its middle on the highway at `y`. A stroke of 0 fills it. */
+  private disc(color: number, x: number, y: number, size: number, stroke: number, alpha: number): number {
+    const b = this.buf;
+    const o = this.quad(color, Space.Upright);
+    b[o] = x;
+    b[o + 1] = y - size / 2;
+    b[o + 2] = size;
+    b[o + 3] = size;
+    b[o + 4] = size / 2;
+    b[o + 5] = stroke;
+    b[o + 11] = alpha;
+    b[o + 17] = y;
+    return o;
   }
 
   private drawNotes(t: number, now: number): void {
     const { buf: b, layout: l, data } = this;
     const { times, ends, lanes, holds, state, count } = data;
-    const { scale: s, noteH, noteW, receptor, dir, slab } = l;
+    const { scale: s, noteH, noteW, receptor, dir } = l;
     const deep = l.focal > 0;
     const speed = l.travel / this.approachMs;
-    const radius = 5 * s;
-    const fadeIn = deep ? 1 / (l.travel * 0.12) : 1 / (56 * s);
+    const fadeIn = deep ? 1 / (l.travel * 0.1) : 1 / (56 * s);
     // Under the score strip a note must not show before it is inside.
     const enter = l.travel - (l.narrow && !deep ? noteH / 2 : 0);
     const x0 = l.left + (l.lane - noteW) / 2;
     // In perspective a note must leave before it gets behind the camera.
     const exit = (dir === 1 ? l.bottom - receptor : receptor - l.top) + (deep ? 0 : noteH);
-    const inset = (deep ? 12 : 6) * s;
+    const inset = noteW * 0.11;
+    const body = noteW - 2 * inset;
+    const rim = Math.max(3 * s, noteW * 0.055);
     const past = t - exit / speed;
     const ahead = t + this.approachMs;
     let i = this.firstNote;
@@ -553,6 +526,7 @@ export class StageRenderer {
       const st = state[i];
       if (st === NoteState.Done || ends[i] < past) continue;
       const lane = lanes[i];
+      const color = LANE_DISC[lane];
       const holding = st === NoteState.Holding;
       const lost = st === NoteState.Dropped || st === NoteState.Missed;
       // Distances from the receptor towards where notes come from.
@@ -562,51 +536,30 @@ export class StageRenderer {
       const tail = (ends[i] - t) * speed;
       if (tail <= near) continue;
       const x = x0 + lane * l.lane;
-      // From the far edge of the head to the middle of the tail bar.
-      if (!deep) near += noteH / 2;
-      const far = Math.min(tail - 4 * s, l.travel);
-      let o: number;
+      const far = Math.min(tail, l.travel);
+      const alpha = holding ? 0.72 : lost ? 0.14 : 0.5;
       if (far > near) {
-        const top = dir === 1 ? receptor - far : receptor + near;
-        o = this.quad(deep ? LANE_GLOW[lane] : LANE_COLOR[lane], Space.Plane);
+        const o = this.quad(color, Space.Plane);
         b[o] = x + inset;
-        b[o + 1] = top;
-        b[o + 2] = noteW - 2 * inset;
+        b[o + 1] = dir === 1 ? receptor - far : receptor + near;
+        b[o + 2] = body;
         b[o + 3] = far - near;
-        b[o + 11] = holding ? 0.68 : lost ? 0.12 : deep ? 0.46 : 0.34;
-        if (deep) {
-          b[o + 7] = holding ? 0.6 : 0.15;
-          for (let side = 0; side < 2; side++) {
-            o = this.quad(LANE_COLOR[lane], Space.Plane);
-            b[o] = side ? x + noteW - inset - 4 * s : x + inset;
-            b[o + 1] = top;
-            b[o + 2] = 4 * s;
-            b[o + 3] = far - near;
-            b[o + 11] = lost ? 0.15 : 0.9;
-          }
-        }
+        b[o + 11] = alpha;
+        // The far end of the highway is no edge: long holds come out of the dark there.
+        if (deep && tail >= l.travel) b[o + 12] = 0.2;
       }
-      const tailFade = Math.min(1, Math.max(0, (enter - tail) * fadeIn));
-      if (tailFade > 0) {
-        const thick = (deep ? 16 : 8) * s;
-        o = this.quad(LANE_COLOR[lane], Space.Plane);
-        b[o] = x + inset;
-        b[o + 1] = receptor - dir * tail - (dir === 1 ? 0 : thick);
-        b[o + 2] = noteW - 2 * inset;
-        b[o + 3] = thick;
-        b[o + 4] = 3 * s;
-        b[o + 11] = (lost ? 0.3 : 0.95) * tailFade;
+      const show = Math.min(1, Math.max(0, (enter - tail) * fadeIn));
+      if (show > 0) {
+        // The time to let go is a circle as well. The dark one keeps the body from shining through.
+        const y = receptor - dir * tail;
+        this.disc(C.Highway, x + inset, y, body, 0, show);
+        this.disc(color, x + inset, y, body, 0, alpha * show);
+        this.disc(lost ? color : C.White, x + inset, y, body, 3 * s, (lost ? 0.3 : 0.85) * show);
       }
       if (holding && !this.reducedMotion) {
-        o = this.quad(deep ? LANE_GLOW[lane] : LANE_COLOR[lane], Space.Plane);
-        b[o] = x;
-        b[o + 1] = receptor - noteH / 2;
-        b[o + 2] = noteW;
-        b[o + 3] = noteH;
-        b[o + 4] = radius;
-        b[o + 6] = (deep ? 30 : 14) * s;
+        const o = this.disc(color, x, receptor, noteW, 0, deep ? 0.55 : 0.3);
+        b[o + 6] = (deep ? 24 : 14) * s;
         b[o + 7] = 1;
-        b[o + 11] = deep ? 0.8 : 0.3;
       }
     }
 
@@ -614,48 +567,16 @@ export class StageRenderer {
     for (i = last - 1; i >= this.firstNote; i--) {
       const st = state[i];
       if (st === NoteState.Done) continue;
-      const holding = st === NoteState.Holding;
       let away = (times[i] - t) * speed;
-      if (holding && away < 0) away = 0;
+      if (st === NoteState.Holding && away < 0) away = 0;
       if (away < -exit) continue;
       const lost = st === NoteState.Dropped || st === NoteState.Missed;
-      const lane = lanes[i];
-      const x = x0 + lane * l.lane;
-      const y = receptor - dir * away - noteH / 2;
+      const x = x0 + lanes[i] * l.lane;
+      const y = receptor - dir * away;
       const alpha = (lost ? 0.28 : 1) * Math.min(1, Math.max(0, (enter - away) * fadeIn));
-      let o: number;
-      if (deep) {
-        if (!lost) {
-          o = this.quad(LANE_GLOW[lane], Space.Plane);
-          b[o] = x;
-          b[o + 1] = y;
-          b[o + 2] = noteW;
-          b[o + 3] = noteH;
-          b[o + 4] = radius;
-          b[o + 6] = 26 * s;
-          b[o + 7] = 1;
-          b[o + 11] = 0.55 * alpha;
-        }
-        // Front side of the slab, standing on its near edge.
-        const base = y + noteH;
-        o = this.quad(LANE_GLOW[lane], Space.Upright);
-        b[o] = x;
-        b[o + 1] = base - slab - 2 * s;
-        b[o + 2] = noteW;
-        b[o + 3] = slab + 2 * s;
-        b[o + 4] = 3 * s;
-        b[o + 11] = alpha;
-        b[o + 17] = base;
-      }
-      o = this.quad(LANE_COLOR[lane], Space.Plane);
-      b[o] = x;
-      b[o + 1] = y;
-      b[o + 2] = noteW;
-      b[o + 3] = noteH;
-      b[o + 4] = radius;
-      b[o + 11] = alpha;
-      b[o + 14] = lost ? 0 : (deep ? 7 : 3) * s;
-      b[o + 18] = slab;
+      this.disc(LANE_DISC[lanes[i]], x, y, noteW, 0, alpha);
+      // A white rim keeps the circle readable on any picture.
+      if (!lost) this.disc(C.White, x, y, noteW, rim, alpha);
     }
 
     if (this.reducedMotion || !deep) return;
@@ -663,32 +584,11 @@ export class StageRenderer {
     for (i = this.firstNote; i < last; i++) {
       if (state[i] !== NoteState.Holding) continue;
       const lane = lanes[i];
-      const x = x0 + lane * l.lane;
-      this.drawPillar(lane, x, 0.4);
       for (let k = 0; k < HOLD_SPARKS; k++) {
         const life = (now / 420 + k / HOLD_SPARKS + lane * 0.13) % 1;
         const v = (k * 5 + lane * 3 + Math.floor(now / 420 + k / HOLD_SPARKS + lane * 0.13)) & 15;
-        this.drawSpark(C.White, x + noteW / 2, SPARK_X[v], SPARK_Y[v], life, 0.8);
+        this.drawSpark(C.White, x0 + lane * l.lane + noteW / 2, SPARK_X[v], SPARK_Y[v], life, 0.8);
       }
-    }
-  }
-
-  /** A column of light standing on the receptor. */
-  private drawPillar(lane: number, x: number, strength: number): void {
-    const { buf: b, layout: l } = this;
-    const height = l.lane * 1.5;
-    for (let core = 0; core < 2; core++) {
-      const inset = core ? l.noteW * 0.24 : 0;
-      const o = this.quad(core ? LANE_COLOR[lane] : LANE_GLOW[lane], Space.Upright);
-      b[o] = x + inset;
-      b[o + 1] = l.receptor - height * (core ? 0.7 : 1);
-      b[o + 2] = l.noteW - 2 * inset;
-      b[o + 3] = height * (core ? 0.7 : 1);
-      b[o + 6] = 8 * l.scale;
-      b[o + 7] = 1;
-      b[o + 11] = strength * (core ? 0.5 : 0.8);
-      b[o + 12] = 0;
-      b[o + 17] = l.receptor;
     }
   }
 
@@ -713,7 +613,7 @@ export class StageRenderer {
 
   private drawBursts(now: number): void {
     const { buf: b, layout: l } = this;
-    const { scale: s, noteH, noteW, receptor } = l;
+    const { scale: s, noteW, receptor } = l;
     const deep = l.focal > 0;
     const calm = this.reducedMotion;
     for (let k = 0; k < BURSTS; k++) {
@@ -725,34 +625,20 @@ export class StageRenderer {
       const left = 1 - age;
       const out = 1 - left * left * left;
       const x = l.left + lane * l.lane + (l.lane - noteW) / 2;
-      const color = kind === 0 ? LANE_COLOR[lane] : C.Judge + kind;
-      const grow = calm ? 0 : out * (deep ? 34 : 20) * power * s;
+      const color = kind === 0 ? LANE_DISC[lane] : C.Judge + kind;
+      const grow = calm ? 0 : out * (deep ? 28 : 20) * power * s;
       if (age < 0.6) {
         const flash = 1 - age / 0.6;
-        const o = this.quad(color, Space.Plane);
-        b[o] = x;
-        b[o + 1] = receptor - noteH / 2;
-        b[o + 2] = noteW;
-        b[o + 3] = noteH;
-        b[o + 4] = 5 * s;
-        b[o + 6] = calm ? 0 : (deep ? 34 : 16) * s;
+        const o = this.disc(color, x, receptor, noteW, 0, 0.65 * power * flash * flash);
+        b[o + 6] = calm ? 0 : (deep ? 26 : 16) * s;
         b[o + 7] = 0.8;
-        b[o + 11] = (deep ? 0.9 : 0.65) * power * flash * flash;
       }
-      const o = this.quad(color, Space.Plane);
-      b[o] = x - grow;
-      b[o + 1] = receptor - noteH / 2 - grow;
-      b[o + 2] = noteW + 2 * grow;
-      b[o + 3] = noteH + 2 * grow;
-      b[o + 4] = 5 * s + grow * 0.7;
-      b[o + 5] = (1 + 3 * left) * s;
+      const o = this.disc(color, x - grow, receptor, noteW + 2 * grow, (1.5 + 4.5 * left) * s, power * left * left);
       b[o + 7] = 0.5;
-      b[o + 11] = power * left * left;
       if (calm) continue;
-      if (deep && kind < 3) this.drawPillar(lane, x, power * left * left);
       for (let i = 0; i < SPARKS[kind]; i++) {
         const v = (k * 3 + i) & 15;
-        this.drawSpark(i % 3 === 0 ? C.White : color, x + noteW / 2, SPARK_X[v], SPARK_Y[v], age, deep ? power : 0.5);
+        this.drawSpark(i % 3 === 0 ? C.White : color, x + noteW / 2, SPARK_X[v], SPARK_Y[v], age, deep ? power * 0.8 : 0.5);
       }
     }
   }
@@ -782,13 +668,7 @@ export class StageRenderer {
         b[o + 1] = pop === 1 ? Math.round(l.combo - h / 2) : l.combo - h / 2;
         b[o + 2] = w;
         b[o + 3] = h;
-        b[o + 11] = 0.96;
-      }
-      if (deep) {
-        const o = this.glyph(Glyph.Combo, C.Text);
-        b[o] = Math.round(mid - atlas.w[Glyph.Combo] / 2);
-        b[o + 1] = Math.round(l.combo - l.bigText * 0.62 - atlas.h[Glyph.Combo]);
-        b[o + 11] = 0.8;
+        b[o + 11] = 0.5;
       }
     }
     const age = Math.max(0, now - this.wordAt) / WORD_MS;
@@ -1016,7 +896,7 @@ export class StageRenderer {
     const scale = Math.min(dpr, quality === 2 ? MAX_DPR : quality === 1 ? 1.5 : 1);
     const width = Math.round((this.boxWidth * scale) / dpr);
     const height = Math.round((this.boxHeight * scale) / dpr);
-    this.layout = layoutStage(Math.max(1, width), Math.max(1, height), scale, this.scroll, this.safe, this.view);
+    this.layout = layoutStage(Math.max(1, width), Math.max(1, height), scale, this.scroll, this.safe, this.view, this.hud);
     if (width < 2 || height < 2) return;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;

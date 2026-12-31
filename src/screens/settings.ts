@@ -32,7 +32,7 @@ export function openSettings(onClose?: () => void): void {
       section(
         'Stage',
         slider({ label: 'Notes on screen for', min: 300, max: 2000, step: 20, value: s.approachMs, format: (v) => `${v} ms`, onInput: (approachMs) => updateSettings({ approachMs }) }).el,
-        choice<Settings['view']>({ label: 'View', options: [{ value: '3d', label: '3D' }, { value: 'flat', label: 'Flat' }], value: s.view, onChange: (view) => updateSettings({ view }) }),
+        choice<Settings['view']>({ label: 'View', options: [{ value: 'stage', label: '3D' }, { value: 'flat', label: 'Flat' }], value: s.view, onChange: (view) => updateSettings({ view }) }),
         slider({ label: 'Stage lights', min: 0, max: 1, step: 0.05, value: s.stageLight, format: share, onInput: (stageLight) => updateSettings({ stageLight }) }).el,
         choice<Settings['scroll']>({ label: 'Notes move (flat view)', options: [{ value: 'down', label: 'Down' }, { value: 'up', label: 'Up' }], value: s.scroll, onChange: (scroll) => updateSettings({ scroll }) }),
         toggle('Less motion', reducedMotion(), (reduced) => {

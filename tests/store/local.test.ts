@@ -21,6 +21,14 @@ const loadSettings = () => import('../../src/store/settings.ts');
 const loadScores = () => import('../../src/store/scores.ts');
 
 describe('settings', () => {
+  it('moves settings of the first version to the new camera and its speed', async () => {
+    saved.set('rhythm.settings', JSON.stringify({ view: '3d', approachMs: 900, musicVolume: 0.3 }));
+    expect((await loadSettings()).getSettings()).toMatchObject({ view: 'stage', approachMs: 750, musicVolume: 0.3 });
+    vi.resetModules();
+    saved.set('rhythm.settings', JSON.stringify({ view: '3d', approachMs: 820 }));
+    expect((await loadSettings()).getSettings()).toMatchObject({ view: 'stage', approachMs: 820 });
+  });
+
   it('starts with the defaults', async () => {
     const { getSettings, DEFAULT_SETTINGS } = await loadSettings();
     expect(getSettings()).toEqual(DEFAULT_SETTINGS);

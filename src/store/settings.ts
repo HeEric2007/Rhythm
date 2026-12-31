@@ -5,12 +5,12 @@ const KEY = 'rhythm.settings';
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   keys: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'] as Settings['keys'],
-  approachMs: 900,
+  approachMs: 750,
   audioOffsetMs: 0,
   visualOffsetMs: 0,
   musicVolume: 0.8,
   hitVolume: 0.5,
-  view: '3d',
+  view: 'stage',
   scroll: 'down',
   stageLight: 0.7,
   reducedMotion: null,
@@ -29,12 +29,13 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
   };
   return {
     keys: validKeys(r.keys) ? ([...r.keys] as Settings['keys']) : ([...base.keys] as Settings['keys']),
-    approachMs: num('approachMs', 300, 2000),
+    // The default of the first version, made for a steeper camera, is too slow for this one.
+    approachMs: r.view === '3d' && r.approachMs === 900 ? base.approachMs : num('approachMs', 300, 2000),
     audioOffsetMs: num('audioOffsetMs', -500, 500),
     visualOffsetMs: num('visualOffsetMs', -500, 500),
     musicVolume: num('musicVolume', 0, 1),
     hitVolume: num('hitVolume', 0, 1),
-    view: r.view === '3d' || r.view === 'flat' ? r.view : base.view,
+    view: r.view === 'stage' || r.view === 'flat' ? r.view : base.view,
     scroll: r.scroll === 'down' || r.scroll === 'up' ? r.scroll : base.scroll,
     stageLight: num('stageLight', 0, 1),
     reducedMotion:

@@ -88,7 +88,7 @@ export interface Settings {
   visualOffsetMs: number;
   musicVolume: number;
   hitVolume: number;
-  view: '3d' | 'flat';
+  view: 'stage' | 'flat';
   /** Flat view only. */
   scroll: 'down' | 'up';
   /** 0 to 1; how bright the concert behind the highway is. */

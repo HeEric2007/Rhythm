@@ -200,7 +200,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       const beatmap = await demoBeatmap();
       if (!alive) return;
       session = new GameSession({
-        canvas, touchTarget: stage, beatmap, art: drawCover('demo', beatmap.energy), safeArea: insets(), chart: beatmap.charts.hard, settings: { ...getSettings(), approachMs: 1300, view: '3d', scroll: 'down', showFps: false },
+        canvas, touchTarget: stage, beatmap, art: drawCover('demo', beatmap.energy), safeArea: insets(), chart: beatmap.charts.hard, settings: { ...getSettings(), approachMs: 1000, view: 'stage', scroll: 'down', showFps: false },
         trackId: 'demo', autoplay: true, silent: true, loop: true, hud: false, reducedMotion: reducedMotion(), onEnd() {}, onPauseRequest() {},
       });
       void session.start();

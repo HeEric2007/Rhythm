@@ -32,21 +32,45 @@ describe('layoutStage', () => {
   });
 });
 
+describe('circles', () => {
+  it('fit their lane, stay round and leave room for the timing bar', () => {
+    for (const [w, h] of [[1440, 900], [1280, 720], [390, 844], [844, 390], [2560, 1440]]) {
+      for (const view of ['stage', 'flat'] as const) {
+        const l = layoutStage(w, h, 1, 'down', NO_INSETS, view);
+        expect(l.noteW).toBe(l.noteH);
+        expect(l.noteW).toBeLessThan(l.lane);
+        expect(l.noteW).toBeGreaterThan(l.lane * 0.84);
+        expect(l.receptor + l.noteW / 2).toBeLessThan(l.errorBar);
+        expect(l.errorBar).toBeLessThan(h - 4);
+      }
+    }
+  });
+});
+
 describe('the 3D camera', () => {
   // The same projection as in the vertex shader.
   const project = (l: ReturnType<typeof layoutStage>, y: number): number =>
     l.horizon + (l.receptor - l.horizon) / (1 + (l.receptor - y) / l.focal);
 
-  it('shows notes at the far end below the horizon and lets them leave at the bottom', () => {
+  it('starts the highway near the top of the picture and lets notes leave at the bottom', () => {
     for (const [w, h] of [[1440, 900], [390, 844], [844, 390], [2560, 1080]]) {
-      const l = layoutStage(w, h, 1, 'down', NO_INSETS, '3d');
+      const l = layoutStage(w, h, 1, 'down', NO_INSETS, 'stage');
       expect(project(l, l.receptor)).toBeCloseTo(l.receptor);
-      expect(project(l, l.top)).toBeGreaterThan(l.horizon);
-      expect(project(l, l.top)).toBeLessThan(h * 0.35);
+      expect(project(l, l.top)).toBeGreaterThanOrEqual(0);
+      expect(project(l, l.top)).toBeLessThan(h * 0.2);
       expect(Math.abs(project(l, l.bottom) - h)).toBeLessThan(2);
       expect(l.lane * 4).toBeLessThanOrEqual(w);
       expect(l.lane).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  it('brings notes in without a last-moment rush', () => {
+    const l = layoutStage(1440, 900, 1, 'down', NO_INSETS, 'stage');
+    // Screen speed grows with the square of the scale.
+    const step = l.travel / 100;
+    const fast = project(l, l.receptor) - project(l, l.receptor - step);
+    const slow = project(l, l.top + step) - project(l, l.top);
+    expect(fast / slow).toBeLessThan(7);
   });
 });
 
