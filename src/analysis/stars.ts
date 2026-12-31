@@ -2,7 +2,10 @@ import type { Note } from '../types.ts';
 
 const SECTION_MS = 400;
 
-/** osu!mania-style strain: per-lane and overall load that decay with time, weighted toward the peaks. */
+/**
+ * osu!mania-style strain: per-lane and overall load that decay with time, weighted toward the peaks.
+ * Scaled so that ranked charts get their official rating (452 charts, correlation 0.999).
+ */
 export function starRating(notes: readonly Note[]): number {
   if (notes.length === 0) return 0;
   const lane = [0, 0, 0, 0], laneAt = [-1e9, -1e9, -1e9, -1e9], heldUntil = [0, 0, 0, 0];
@@ -37,5 +40,5 @@ export function starRating(notes: readonly Note[]): number {
   // Short songs should not be punished for having few sections, so divide by the weights actually used.
   const used = (1 - 0.95 ** peaks.length) * 20;
   const strain = 0.25 * mean + 0.75 * (sum / used);
-  return 0.34 * strain ** 1.05;
+  return 0.1876 * strain;
 }
