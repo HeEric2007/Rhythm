@@ -32,16 +32,19 @@ The systems decide proportion and behaviour. The look comes from the game.
 
 - **Controls are notes.** The main button is an amber note, with the same corner radius and the
   same lit top edge. Secondary buttons are receptors: outlined until pressed, then filled.
-- **Ice outside, amber inside.** Lanes 1 and 4 are ice blue and lanes 2 and 3 are amber. Blue and
+- **Blue outside, amber inside.** Lanes 1 and 4 are blue and lanes 2 and 3 are amber. Blue and
   yellow stay distinct in the common forms of colour blindness, and alternating them shows at a
   glance which hand a note belongs to.
 - **One typeface.** Archivo has a width axis: wide and heavy for titles, normal for reading.
 - **The game is the hero image.** The home screen runs the real engine playing a real chart.
-- **The stage is a concert of the song itself.** The highway is a ramp seen in true perspective. The
-  song's artwork fills the video wall it comes from, and spotlights, crowd and rail lights move to the
+- **The stage is a concert of the song itself.** The highway leans back in true perspective. The
+  song's artwork fills the video wall it comes from, and spotlights and crowd move to the
   detected beats. Songs without artwork get a sunrise whose rays are their own loudness.
-- **Depth never costs clarity.** The highway is nearly opaque, notes are lit slabs with their own glow,
-  and combo and score sit beside the highway instead of on it. A flat view is one switch away.
+- **Depth never costs timing.** Notes are circles that face the player and stay round at any distance,
+  with a white rim against any background. The targets are rings of the same size: a hit is on time when
+  the two are one, and a hold ends in a circle too. The camera is gentle, so notes grow about 2.4 times
+  on their way instead of rushing at the end. The highway is nearly opaque, and combo and judgement lie
+  under the notes. A flat view with constant speed is one switch away.
 
 ## What this does not take
 

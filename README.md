@@ -46,7 +46,8 @@ and tap along to 20 clicks.
 3. `src/audio/clock.ts` turns the audio clock, which moves in steps, into an even song time.
 4. `src/game/` judges key presses by their own timestamps, not by frame, so accuracy does not depend
    on the frame rate. The highway, notes and score are one WebGL draw call.
-5. `src/screens/` and `src/ui/` are the menus. [docs/DESIGN.md](docs/DESIGN.md) explains the design.
+5. `src/screens/` and `src/ui/` are the menus. [docs/DESIGN.md](docs/DESIGN.md) explains the design,
+   [docs/MAPPING.md](docs/MAPPING.md) how charts are made and which maps they learned from.
 
 ## Check it
 
