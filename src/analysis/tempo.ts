@@ -1,5 +1,5 @@
 import { BANDS, FPS, frameAt, frameTime, type Features, type Onset } from './onsets.ts';
-import { clamp, percentile } from './util.ts';
+import { clamp, lastAtOrBefore, percentile } from './util.ts';
 
 export interface BeatGrid {
   /** Median tempo. */
@@ -8,6 +8,7 @@ export interface BeatGrid {
   beats: Float64Array;
   /** Index (0 to 3) of the first downbeat. */
   downbeat: number;
+  /** One rigid grid from start to end. */
   steady: boolean;
 }
 
@@ -15,30 +16,187 @@ const MIN_BPM = 78;
 const MAX_BPM = 195;
 
 export function trackBeats(f: Features, onsets: Onset[], duration: number): BeatGrid {
-  const pulses = onsets.map((o) => ({ t: o.time, w: pulseWeight(o) }));
-  let bpm = 120, phase = onsets[0]?.time ?? 0, steady = true;
+  if (onsets.length < 6) return finish(f, onsets, rigidBeats(120, onsets[0]?.time ?? 0, 0, duration), true, duration);
 
-  if (onsets.length >= 6) {
-    const envelope = sharpen(f.total);
-    bpm = refine(pulses, coarseTempo(envelope, onsets, pulses), duration);
-    const fit = fitGrid(onsets, bpm, duration);
-    bpm = fit.bpm;
-    phase = fit.phase;
-    steady = isSteady(onsets, bpm, phase);
-    if (!steady) {
-      const beats = extend(smoothBeats(followBeats(envelope, bpm), onsets), duration);
-      const gaps: number[] = [];
-      for (let i = 1; i < beats.length; i++) gaps.push(beats[i] - beats[i - 1]);
-      return { bpm: 60 / percentile(gaps, 0.5), beats, downbeat: findDownbeat(f, onsets, beats), steady };
+  const envelope = sharpen(f.total);
+  const pulses = onsets.map((o) => ({ t: o.time, w: pulseWeight(o) }));
+  const home = coarseTempo(envelope, onsets, pulses);
+  const sections = splitByTempo(envelope, onsets, pulses, home, duration);
+  const parts = sections.map((s) => followSection(envelope, onsets, s, duration));
+  for (let i = 1; i < parts.length; i++) join(parts[i - 1], parts[i], onsets);
+  const beats: number[] = [];
+  for (const part of parts) for (const t of part.beats) if (t >= part.from && t < part.to) beats.push(t);
+  return finish(f, onsets, beats, parts.length === 1 && parts[0].rigid, duration);
+}
+
+function finish(f: Features, onsets: Onset[], found: number[], steady: boolean, duration: number): BeatGrid {
+  const beats = extend(found, duration);
+  const gaps: number[] = [];
+  for (let i = 1; i < beats.length; i++) gaps.push(beats[i] - beats[i - 1]);
+  // An even grid has one exact period; the median of its rounded differences does not.
+  const gap = steady ? (beats[beats.length - 1] - beats[0]) / (beats.length - 1) : percentile(gaps, 0.5);
+  return { bpm: 60 / gap, beats, downbeat: findDownbeat(f, onsets, beats), steady };
+}
+
+/** Beats at an even tempo from the first one at or after `from` to the last before `to`. */
+function rigidBeats(bpm: number, phase: number, from: number, to: number): number[] {
+  const period = 60 / bpm;
+  const first = Math.ceil((from - phase) / period - 1e-5);
+  const out: number[] = [];
+  for (let n = first; phase + n * period <= to || out.length < 2; n++) out.push(Math.max(from, phase + n * period));
+  return out;
+}
+
+interface Section { from: number; to: number; bpm: number }
+interface Part { from: number; to: number; beats: number[]; rigid: boolean }
+
+const STATE_RATIO = 1.012;
+const PATH_HOP = 2;
+const PATH_REACH = 6;
+
+/**
+ * Finds places where the song switches to another tempo. A path through local tempo scores pays a
+ * fixed price for a jump, so that a fill or a breakdown does not count as one. Slow drift stays in
+ * one section; `followSection` deals with that.
+ */
+function splitByTempo(env: Float32Array, onsets: Onset[], pulses: Pulse[], home: number, duration: number): Section[] {
+  const whole = [{ from: 0, to: duration, bpm: home }];
+  if (duration < 40) return whole;
+  const bpms: number[] = [];
+  for (let b = 66; b < 204; b *= STATE_RATIO) bpms.push(b);
+  const n = bpms.length, steps = Math.ceil(duration / PATH_HOP);
+  const maxLag = Math.ceil((FPS * 60 * 4) / bpms[0]) + 2;
+  let score = new Float64Array(n);
+  const back: Int32Array[] = [];
+  let lo = 0, hi = 0;
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) * PATH_HOP;
+    while (lo < pulses.length && pulses[lo].t < t - PATH_REACH) lo++;
+    while (hi < pulses.length && pulses[hi].t < t + PATH_REACH) hi++;
+    const local = new Float64Array(n);
+    // Too few attacks say nothing about tempo; the path then simply carries on.
+    if (hi - lo >= 10) {
+      const a = Math.max(0, Math.round((t - PATH_REACH) * FPS)), b = Math.min(env.length, Math.round((t + PATH_REACH) * FPS));
+      const ac = autocorrelate(env, a, b, Math.min(maxLag, b - a - 1));
+      for (let s = 0; s < n; s++) {
+        const lag = (FPS * 60) / bpms[s];
+        const period = 0.4 * lagValue(ac, lag) + 0.3 * lagValue(ac, 2 * lag) + 0.3 * lagValue(ac, 4 * lag);
+        const freq = bpms[s] / 60;
+        const pulse = coherence(pulses, lo, hi, freq) + 0.6 * coherence(pulses, lo, hi, 2 * freq) + 0.25 * coherence(pulses, lo, hi, 4 * freq);
+        const d = Math.log2(bpms[s] / home);
+        local[s] = pulse + 1.2 * Math.max(0, period) - 0.12 * d * d;
+      }
     }
+    const next = new Float64Array(n), prev = new Int32Array(n);
+    let top = 0;
+    for (let s = 1; s < n; s++) if (score[s] > score[top]) top = s;
+    for (let s = 0; s < n; s++) {
+      let best = score[top] - JUMP_COST, from = top;
+      for (let q = Math.max(0, s - 2); q <= Math.min(n - 1, s + 2); q++) {
+        const v = score[q] - 0.05 * (q - s) ** 2;
+        if (v > best) { best = v; from = q; }
+      }
+      next[s] = best + local[s];
+      prev[s] = from;
+    }
+    score = next;
+    back.push(prev);
   }
 
-  const period = 60 / bpm;
-  let first = phase - Math.floor(phase / period) * period;
-  if (period - first < 1e-6) first = 0;
-  const beats = new Float64Array(Math.max(2, Math.floor((duration - first) / period) + 1));
-  for (let i = 0; i < beats.length; i++) beats[i] = first + i * period;
-  return { bpm, beats, downbeat: findDownbeat(f, onsets, beats), steady };
+  const path = new Int32Array(steps);
+  for (let i = steps - 1, s = score.indexOf(Math.max(...score)); i >= 0; i--) {
+    path[i] = s;
+    s = back[i][s];
+  }
+  const runs: { from: number; to: number; bpm: number }[] = [];
+  for (let a = 0; a < steps;) {
+    let b = a + 1;
+    while (b < steps && Math.abs(path[b] - path[b - 1]) <= 2) b++;
+    let sum = 0;
+    for (let i = a; i < b; i++) sum += Math.log(bpms[path[i]]);
+    runs.push({ from: a * PATH_HOP, to: Math.min(duration, b * PATH_HOP), bpm: Math.exp(sum / (b - a)) });
+    a = b;
+  }
+  runs[runs.length - 1].to = duration;
+
+  const out: Section[] = [];
+  for (const r of runs) {
+    // Seen from the home tempo, half, double, 3:2 and 4:3 are the same music in another pattern.
+    const ratio = RATIOS.find((q) => Math.abs((r.bpm * q) / home - 1) < 0.025);
+    const bpm = ratio ? home : r.bpm;
+    const last = out[out.length - 1];
+    const known = last && RATIOS.some((q) => Math.abs((bpm * q) / last.bpm - 1) < 0.025);
+    if (known || (last && r.to - r.from < MIN_SECTION)) last.to = r.to;
+    else out.push({ from: r.from, to: r.to, bpm });
+  }
+  if (out.length > 1 && out[0].to - out[0].from < MIN_SECTION) {
+    out[1].from = 0;
+    out.shift();
+  }
+  if (out.length === 1) return whole;
+  for (const s of out) {
+    if (s.bpm === home) continue;
+    const inside = onsets.filter((o) => o.time >= s.from && o.time < s.to);
+    if (inside.length < 10) { s.bpm = home; continue; }
+    // The path may sit on a multiple; the level is chosen like for a song of its own.
+    const a = Math.round(s.from * FPS), b = Math.min(env.length, Math.round(s.to * FPS));
+    const own = coarseTempo(env.subarray(a, b), inside, inside.map((o) => ({ t: o.time, w: pulseWeight(o) })));
+    if (RATIOS.some((q) => Math.abs((own * q) / s.bpm - 1) < 0.03)) s.bpm = own;
+  }
+  return out;
+}
+
+const JUMP_COST = 1.6;
+const MIN_SECTION = 12;
+const RATIOS = [1, 2, 0.5, 1.5, 2 / 3, 4 / 3, 0.75];
+
+/** Finds the beats of one section: an even grid if the music allows it, tracked beats otherwise. */
+function followSection(env: Float32Array, onsets: Onset[], s: Section, duration: number): Part {
+  const margin = s.from > 0 || s.to < duration ? 1 : 0;
+  const inside = margin ? onsets.filter((o) => o.time >= s.from + margin && o.time < s.to - margin) : onsets;
+  // Room on both sides, because the exact border is only chosen afterwards.
+  const from = Math.max(0, s.from - JOIN_REACH), to = Math.min(duration, s.to + JOIN_REACH);
+  if (inside.length < 6) return { ...s, beats: rigidBeats(s.bpm, inside[0]?.time ?? s.from, from, to), rigid: true };
+  const pulses = inside.map((o) => ({ t: o.time, w: pulseWeight(o) }));
+  const fit = fitGrid(inside, refine(pulses, s.bpm, s.to - s.from), s.from, s.to);
+  const even = rigidBeats(fit.bpm, fit.phase, from, to);
+  const drift = gridDrift(inside, fit.bpm, fit.phase);
+  if (drift.verdict === 'even') return { ...s, beats: even, rigid: true };
+  if (drift.verdict === 'bent') return { ...s, beats: bend(even, drift.points), rigid: false };
+
+  const a = Math.round(frameAt(from)), b = Math.min(env.length, Math.round(frameAt(to)));
+  const tracked = followBeats(env.subarray(a, b), fit.bpm).map((t) => t + a / FPS);
+  return { ...s, beats: smoothBeats(tracked, inside), rigid: false };
+}
+
+const JOIN_REACH = 6;
+
+/** Puts the border between two sections where the attacks change over from one grid to the other. */
+function join(left: Part, right: Part, onsets: Onset[]): void {
+  const near = onsets.filter((o) => Math.abs(o.time - left.to) < JOIN_REACH);
+  const fits = (o: Onset, beats: number[]) => {
+    const k = clamp(lastAtOrBefore(beats, o.time), 0, beats.length - 2);
+    const gap = beats[k + 1] - beats[k];
+    const u = (o.time - beats[k]) / gap;
+    const e = (tick: number) => Math.abs(u * tick - Math.round(u * tick)) * gap / tick;
+    return o.strength * (Math.exp(-((e(1) / 0.02) ** 2)) + 0.6 * Math.exp(-((e(2) / 0.02) ** 2)) + 0.3 * Math.exp(-((e(4) / 0.012) ** 2)));
+  };
+  let sum = 0, best = 0, at = left.to;
+  // Moving the border over an onset hands it from the right grid to the left one.
+  const start = near.length ? near[0].time - 0.03 : left.to;
+  at = start;
+  for (let i = 0; i < near.length; i++) {
+    sum += fits(near[i], left.beats) - fits(near[i], right.beats);
+    if (sum > best) { best = sum; at = i + 1 < near.length ? near[i + 1].time - 0.03 : near[i].time + 0.03; }
+  }
+  // Start the new grid on a beat, and never leave two beats closer than half a period.
+  const first = right.beats.find((t) => t >= at - 0.02);
+  if (first !== undefined) at = first - 0.001;
+  const gap = right.beats[1] - right.beats[0];
+  const before = left.beats.filter((t) => t < at);
+  if (before.length > 1 && at - before[before.length - 1] < 0.5 * gap) left.to = before[before.length - 1] - 0.001;
+  else left.to = at;
+  right.from = at;
 }
 
 interface Pulse { t: number; w: number }
@@ -84,6 +242,19 @@ function lagValue(ac: Float32Array, lag: number): number {
 function tempoPrior(bpm: number): number {
   const d = Math.log2(bpm / 128) / 0.75;
   return Math.exp(-0.5 * d * d);
+}
+
+/** Length of the mean pulse vector at `freq` over pulses[lo..hi). */
+function coherence(pulses: Pulse[], lo: number, hi: number, freq: number): number {
+  let re = 0, im = 0, sum = 0;
+  for (let i = lo; i < hi; i++) {
+    const { t, w } = pulses[i];
+    const a = 2 * Math.PI * freq * t;
+    re += w * Math.cos(a);
+    im += w * Math.sin(a);
+    sum += w;
+  }
+  return sum > 0 ? Math.hypot(re, im) / sum : 0;
 }
 
 /** Length of the mean pulse vector at `freq`, averaged over 12 s windows so that drift does not hurt. */
@@ -143,12 +314,49 @@ function coarseTempo(env: Float32Array, onsets: Onset[], pulses: Pulse[]): numbe
     const sixteenths = localPulse(pulses, (4 * bpm) / 60);
     // Most music has about two to four attacks per beat. This settles half against double time.
     const perBeat = clear / active / (bpm / 60);
-    const density = Math.log2(Math.max(0.1, perBeat) / 2.7) / 1.1;
+    const ratio = Math.log2(Math.max(0.1, perBeat) / 2.7) / 1.1;
+    // A sparse arrangement says little about the tempo, a crowded beat says a lot.
+    const density = ratio < 0 ? 0.5 * ratio : ratio;
     const score = tempoPrior(bpm) * Math.exp(-0.5 * density * density)
       * (pulse + 0.25 * sixteenths + 1.2 * periodicity(bpm));
     if (score > bestScore) { bestScore = score; best = bpm; }
   }
-  return best;
+  return best > 2 * SLOWEST && everyOtherBeatIsWeak(onsets, best) ? best / 2 : best;
+}
+
+const SLOWEST = 68;
+
+/**
+ * Tells 85 BPM with busy sixteenths from real 170 BPM. In fast music kick and snare fill all beats;
+ * when they only fall on every second one, that is the beat.
+ */
+function everyOtherBeatIsWeak(onsets: Onset[], bpm: number): boolean {
+  const period = 60 / bpm;
+  const body = (o: Onset) => o.strength * (Math.min(1.3, o.low) + Math.min(1.3, o.mid));
+  let contrast = 0, weight = 0;
+  for (let i = 0; i < onsets.length;) {
+    const from = i, end = onsets[i].time + 10;
+    while (i < onsets.length && onsets[i].time < end) i++;
+    if (i - from < 8) continue;
+    // Short windows with a phase of their own, so that neither drift nor breaks matter.
+    let phase = 0, fit = -1;
+    for (let s = 0; s < 40; s++) {
+      let v = 0;
+      for (let k = from; k < i; k++) {
+        const u = onsets[k].time / period - s / 40;
+        v += body(onsets[k]) * Math.max(0, 1 - (Math.abs(u - Math.round(u)) * period) / 0.03);
+      }
+      if (v > fit) { fit = v; phase = s / 40; }
+    }
+    const sums = [0, 0];
+    for (let k = from; k < i; k++) {
+      const u = onsets[k].time / period - phase, n = Math.round(u);
+      if (Math.abs(u - n) * period < 0.03) sums[n & 1] += body(onsets[k]);
+    }
+    contrast += Math.abs(sums[0] - sums[1]);
+    weight += sums[0] + sums[1];
+  }
+  return contrast > 0.36 * weight;
 }
 
 function activeSeconds(onsets: Onset[]): number {
@@ -195,24 +403,28 @@ function refine(pulses: Pulse[], bpm: number, duration: number): number {
 }
 
 /** Picks the beat phase, polishes tempo and phase by robust regression, then prefers a round tempo. */
-function fitGrid(onsets: Onset[], startBpm: number, duration: number): { bpm: number; phase: number } {
+function fitGrid(onsets: Onset[], startBpm: number, from: number, to: number): { bpm: number; phase: number } {
   let period = 60 / startBpm;
   let phase = beatPhase(onsets, period);
+  const middle = (from + to) / 2, length = to - from;
   for (const width of [0.04, 0.025, 0.015]) {
-    const r = regress(onsets, period, phase, width, duration);
+    const r = regress(onsets, period, phase, width, middle, length);
     if (!r) break;
     period = r.period;
     phase = r.phase;
   }
   const bpm = 60 / period;
-  const middle = duration / 2;
+  const own = spread(onsets, period, phase);
   for (const rounded of [Math.round(bpm), Math.round(bpm * 2) / 2]) {
     if (Math.abs(rounded - bpm) > 0.06) continue;
-    // Pivot on the middle of the song, where the fitted phase is most certain.
+    // Pivot on the middle, where the fitted phase is most certain.
     const n = Math.round((middle - phase) / period);
     const p = 60 / rounded;
     const pivoted = phase + n * period - n * p;
-    if (spread(onsets, p, pivoted) <= spread(onsets, period, phase) * 1.04 + 0.0002) return { bpm: rounded, phase: pivoted };
+    // A hundredth of a BPM is audible after a few minutes, so rounding must not move the ends.
+    const slip = (Math.abs(rounded - bpm) / bpm) * (length / 2);
+    const slack = slip < 0.004 ? 1.04 * own + 0.0002 : own + 0.00005;
+    if (spread(onsets, p, pivoted) <= slack) return { bpm: rounded, phase: pivoted };
   }
   return { bpm, phase };
 }
@@ -239,16 +451,15 @@ function beatPhase(onsets: Onset[], period: number): number {
   return ((best + 0.5) / steps) * period;
 }
 
-function regress(onsets: Onset[], period: number, phase: number, width: number, duration: number) {
+function regress(onsets: Onset[], period: number, phase: number, width: number, mid: number, length: number) {
   const tick = period / 4;
-  const mid = duration / 2;
   let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
   for (const o of onsets) {
     const n = Math.round((o.time - phase) / tick);
     const e = o.time - phase - n * tick;
     if (Math.abs(e) > width) continue;
     const u = e / width;
-    const w = o.strength * (1 - u * u) ** 2;
+    const w = o.strength * levelWeight(n) * (1 - u * u) ** 2;
     const x = o.time - mid;
     sw += w;
     sx += w * x;
@@ -258,10 +469,10 @@ function regress(onsets: Onset[], period: number, phase: number, width: number, 
   }
   if (sw < 1) return null;
   const det = sw * sxx - sx * sx;
-  const slope = det > 1e-9 && duration > 8 ? (sw * sxy - sx * sy) / det : 0;
+  const slope = det > 1e-9 && length > 8 ? (sw * sxy - sx * sy) / det : 0;
   const shift = (sy - slope * sx) / sw;
   const next = period * (1 + slope);
-  // The residual line is anchored mid-song; move it back to the phase origin.
+  // The residual line is anchored in the middle; move it back to the phase origin.
   const n = Math.round((mid - phase) / period);
   const pivot = phase + n * period;
   const pivoted = pivot + shift + slope * (pivot - mid);
@@ -280,12 +491,39 @@ function spread(onsets: Onset[], period: number, phase: number): number {
   return weight > 0 ? sum / weight : 0;
 }
 
-/** Looks at the grid offset in 10 s windows; a real drift moves it by more than a player would forgive. */
-function isSteady(onsets: Onset[], bpm: number, phase: number): boolean {
+interface Drift {
+  /** Even: a rigid grid is right. Bent: it only leans a little. Lost: beats have to be tracked. */
+  verdict: 'even' | 'bent' | 'lost';
+  points: { t: number; offset: number; weight: number }[];
+}
+
+/** How much an attack on sixteenth `n` says about the grid: swung sixteenths sit late on purpose. */
+function levelWeight(n: number): number {
+  return n % 4 === 0 ? 1 : n % 2 === 0 ? 0.6 : 0.2;
+}
+
+/** Shift that brings the most attacks onto the grid. A mode, not a mean, so swing and fills do not pull. */
+function windowOffset(onsets: Onset[], from: number, to: number, tick: number, phase: number): number {
+  const bins = new Float64Array(61); // -30 to 30 ms
+  for (const o of onsets) {
+    if (o.time < from || o.time > to) continue;
+    const n = Math.round((o.time - phase) / tick);
+    const e = (o.time - phase - n * tick) * 1000;
+    const w = o.strength * levelWeight(n);
+    for (let k = Math.max(0, Math.ceil(e + 10)); k <= Math.min(60, Math.floor(e + 50)); k++) bins[k] += w * Math.exp(-(((k - 30 - e) / 8) ** 2));
+  }
+  let top = 30;
+  for (let k = 0; k < 61; k++) if (bins[k] > bins[top]) top = k;
+  return (top - 30) / 1000;
+}
+
+/** Looks at the offset between attacks and the grid in 10 s windows. */
+function gridDrift(onsets: Onset[], bpm: number, phase: number): Drift {
   const tick = 60 / bpm / 4;
   const end = onsets[onsets.length - 1].time;
-  let good = 0, all = 0, clear = 0;
-  for (let a = onsets[0].time; a < end || all === 0; a += 5) {
+  let good = 0, tight = 0, all = 0, clear = 0;
+  const points: Drift['points'] = [];
+  for (let a = onsets[0].time; a < end || all === 0; a += 2.5) {
     let re = 0, im = 0, sum = 0, n = 0;
     for (const o of onsets) {
       if (o.time < a || o.time > a + 10) continue;
@@ -301,12 +539,30 @@ function isSteady(onsets: Onset[], bpm: number, phase: number): boolean {
     // Below this, the direction of the mean vector is mostly chance.
     if (r < Math.max(0.12, 2 / Math.sqrt(n))) continue;
     clear += sum;
-    const offset = Math.abs((Math.atan2(im, re) / (2 * Math.PI)) * tick);
-    if (offset < 0.016) good += sum;
+    if (Math.abs((Math.atan2(im, re) / (2 * Math.PI)) * tick) < 0.016) good += sum;
+    const offset = windowOffset(onsets, a, a + 10, tick, phase);
+    points.push({ t: a + 5, offset, weight: r * sum });
+    if (Math.abs(offset) < 0.005) tight += sum;
   }
-  if (all === 0) return true;
+  if (all === 0) return { verdict: 'even', points };
   // Few clear windows means loose, expressive timing: a rigid grid would be wrong there too.
-  return clear > 0.35 * all && good > 0.8 * clear;
+  const verdict = clear <= 0.35 * all || good <= 0.8 * clear ? 'lost' : tight >= 0.85 * clear ? 'even' : 'bent';
+  return { verdict, points };
+}
+
+/** Moves every beat by the locally measured offset, smoothed over neighbouring windows. */
+function bend(beats: number[], points: Drift['points']): number[] {
+  return beats.map((t) => {
+    let sum = 0, weight = 0;
+    for (const p of points) {
+      const d = (p.t - t) / 6;
+      if (Math.abs(p.offset) > 0.03 || Math.abs(d) > 4) continue;
+      const w = p.weight * Math.exp(-d * d) + 1e-6 * p.weight;
+      sum += w * p.offset;
+      weight += w;
+    }
+    return weight > 0 ? t + sum / weight : t;
+  });
 }
 
 /** Tempo path (Viterbi over local autocorrelation), then Ellis-style beat tracking along it. */
