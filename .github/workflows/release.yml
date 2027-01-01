@@ -1,0 +1,36 @@
+name: Release
+# A tag such as v1.0.0 builds the Mac and Windows apps, tests them and adds them to the release.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, file: Rhythm-Mac.dmg, program: release/mac-universal/Rhythm.app/Contents/MacOS/Rhythm }
+          - { os: windows-2025, file: Rhythm-Windows.exe, program: release/win-unpacked/Rhythm.exe }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run app:pack
+      - run: node e2e/app.ts ${{ matrix.program }}
+      # About a fifth smaller than what the packager can make.
+      - if: runner.os == 'macOS'
+        run: hdiutil convert release/Rhythm-Mac.dmg -format ULMO -o release/small.dmg && mv release/small.dmg release/Rhythm-Mac.dmg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'pictures-${{ matrix.os }}', path: e2e/output }
+      - run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "Rhythm ${GITHUB_REF_NAME#v}" || true
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - run: gh release upload "$GITHUB_REF_NAME" "release/${{ matrix.file }}" --clobber
+        env: { GH_TOKEN: '${{ github.token }}' }
