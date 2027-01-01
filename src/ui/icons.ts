@@ -1,4 +1,4 @@
-import type { SkinId } from '../types.ts';
+import type { BackgroundId, SkinId } from '../types.ts';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -36,3 +36,40 @@ export function skinIcon(skin: SkinId): SVGSVGElement {
   if (skin === 'image') paths.push(...[0, 25].map((x) => ({ ...paths[0], d: HILLS, transform: `translate(${x} 0)`, fill: 'var(--ground)', stroke: 'none' })));
   return svg(49, 24, paths);
 }
+
+const sky = (fill: string) => ({ d: 'M0 0h64v36H0z', fill });
+const SCENES: Record<BackgroundId, readonly (Record<string, string> & { d: string })[]> = {
+  concert: [
+    sky('#1d2a55'),
+    { d: 'M20 4h24v13H20z', fill: '#7a4ba0' },
+    { d: 'M20 12h24v5H20z', fill: '#e5793f' },
+    { d: 'M6 0h5L20 24h-8zM58 0h-5L44 24h8z', fill: '#8fb4ff', opacity: '0.35' },
+    { d: 'M0 36V27q4-4 8 0q4-4 8 0q4-4 8 0q4-4 8 0q4-4 8 0q4-4 8 0q4-4 8 0q4-4 8 0v9z', fill: '#05070f' },
+    { d: 'M9 26l3-6M25 27l-2-6M41 26l3-6M55 27l-2-6', stroke: '#ffb938', 'stroke-width': '1.6', 'stroke-linecap': 'round' },
+  ],
+  space: [
+    sky('#0a1030'),
+    { d: 'M0 30Q32 18 64 30V36H0z', fill: '#16306e' },
+    { d: 'M0 30Q32 18 64 30', fill: 'none', stroke: '#9cc4ff', 'stroke-width': '1.2' },
+    { d: 'M16 5a6 6 0 0 1 0 12a6 6 0 0 1 0-12z', fill: '#d9a76a' },
+    { d: 'M6 13.500Q17 14.500 26 8', fill: 'none', stroke: '#f0dcc0', 'stroke-width': '1.4' },
+    { d: 'M36 6h1v1h-1zM48 11h1.500v1.500H48zM56 4h1v1h-1zM40 15h1v1h-1zM30 3h1v1h-1z', fill: '#fff' },
+  ],
+  city: [
+    sky('#45205f'),
+    { d: 'M32 4a13 13 0 0 1 0 26a13 13 0 0 1 0-26z', fill: '#ff8a4c' },
+    { d: 'M18 14h28v1.400H18zM18 18h28v2H18z', fill: '#45205f' },
+    { d: 'M0 9h8v5h6v5h7v6h22v-6h7v-8h6v-3h8v17H0z', fill: '#0d1024' },
+    { d: 'M2 12h1.500v1.500H2zM5 16h1.500v1.500H5zM10 17h1.500v1.500H10zM53 14h1.500v1.500H53zM59 11h1.500v1.500H59zM59 17h1.500v1.500H59z', fill: '#ffd27d' },
+    { d: 'M0 25h64v11H0z', fill: '#2a1550' },
+    { d: 'M0 25.500h64M0 29h64M32 25L32 36M26 25L14 36M38 25L50 36', fill: 'none', stroke: '#d68cff', 'stroke-width': '0.9' },
+  ],
+  plain: [sky('var(--floor)'), { d: 'M0 0h30Q20 20 0 24z', fill: 'var(--lane-0)', opacity: '0.18' }, { d: 'M64 0H34Q44 20 64 24z', fill: 'var(--lane-1)', opacity: '0.14' }],
+  image: [
+    sky('#33405f'),
+    { d: 'M48 6a4 4 0 0 1 0 8a4 4 0 0 1 0-8z', fill: '#ffd27d' },
+    { d: 'M0 30L16 14l11 11l8-7l29 18H0z', fill: '#8a96b3' },
+  ],
+};
+
+export const backgroundIcon = (id: BackgroundId): SVGSVGElement => svg(64, 36, SCENES[id]);

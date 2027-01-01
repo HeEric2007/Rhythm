@@ -6,7 +6,8 @@ export type PictureSlot = 'skin' | 'background';
 const SLOTS = {
   // Notes show transparent parts in the color of their lane.
   skin: { key: 'look:skin', width: 256, height: 256, type: 'image/png' },
-  background: { key: 'look:background', width: 1600, height: 900, type: 'image/jpeg' },
+  // Keeps its own shape: a tall photo suits a phone.
+  background: { key: 'look:background', width: 1600, height: 1600, type: 'image/jpeg' },
 } as const;
 const MAX_FILE = 30e6;
 const MAX_STORED = 6e6;
@@ -43,7 +44,7 @@ export async function importPicture(slot: PictureSlot, file: File): Promise<void
   await putFile(SLOTS[slot].key, await blob.arrayBuffer());
 }
 
-/** Fills the size of the slot and cuts off what sticks out. An <img> also turns photos the right way up. */
+/** Notes are cut from the middle of a picture, a background is kept whole. An <img> also turns photos the right way up. */
 async function fit(slot: PictureSlot, blob: Blob): Promise<HTMLCanvasElement> {
   const { width, height } = SLOTS[slot];
   const url = URL.createObjectURL(blob);
@@ -54,12 +55,13 @@ async function fit(slot: PictureSlot, blob: Blob): Promise<HTMLCanvasElement> {
     const { naturalWidth: w, naturalHeight: h } = img;
     if (!w || !h || w * h > MAX_PIXELS) throw new Error('Unusable size');
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    const whole = slot === 'background';
+    const scale = whole ? Math.min(1, width / w, height / h) : Math.max(width / w, height / h);
+    canvas.width = whole ? Math.max(1, Math.round(w * scale)) : width;
+    canvas.height = whole ? Math.max(1, Math.round(h * scale)) : height;
     const g = canvas.getContext('2d')!;
     g.imageSmoothingQuality = 'high';
-    const scale = Math.max(width / w, height / h);
-    g.drawImage(img, (width - w * scale) / 2, (height - h * scale) / 2, w * scale, h * scale);
+    g.drawImage(img, (canvas.width - w * scale) / 2, (canvas.height - h * scale) / 2, w * scale, h * scale);
     return canvas;
   } finally {
     URL.revokeObjectURL(url);

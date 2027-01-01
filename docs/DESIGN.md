@@ -42,6 +42,10 @@ The systems decide proportion and behaviour. The look comes from the game.
 - **The stage is a concert of the song itself.** The highway leans back in true perspective. The
   song's artwork fills the video wall it comes from, and spotlights and crowd move to the
   detected beats. Songs without artwork get a sunrise whose rays are their own loudness.
+- **Other places follow the same rules.** Space, neon city and the plain stage are drawn in three steps like
+  the concert: soft light on a small picture, sharp edges on top, moving things in one call. They take the
+  player's colors, breathe with the beat, and stand still with reduced motion. A picture of the player's own
+  is always darkened behind the notes.
 - **Depth never costs timing.** Notes are circles that face the player and stay round at any distance,
   with a white rim against any background. The targets are rings of the same size: a hit is on time when
   the two are one, and a hold ends in a circle too. The camera is gentle, so notes grow about 2.4 times

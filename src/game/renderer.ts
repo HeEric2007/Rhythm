@@ -1,8 +1,9 @@
-import type { Judgement, SkinId, StageColors, StageShape } from '../types.ts';
+import type { BackgroundId, Judgement, SkinId, StageColors, StageShape } from '../types.ts';
 import { GlyphAtlas, Glyph } from './atlas.ts';
 import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
 import { HIT_WINDOW, RANKS, WINDOWS } from './judge.ts';
+import { SCENES } from './backdrops.ts';
 import { drawFeverEdges, drawGap, drawHealth } from './hud.ts';
 import { layoutStage, NO_INSETS } from './layout.ts';
 import { DEFAULT_SHAPE, sameShape } from '../store/layout.ts';
@@ -98,6 +99,10 @@ export class StageRenderer {
   /** The player's own picture on the notes, and whether it takes the color of the lane. */
   private picture: HTMLCanvasElement | null = null;
   private tint = true;
+  private background: BackgroundId = 'concert';
+  /** The player's own picture behind the stage, and how much it is darkened. */
+  private backdrop: HTMLCanvasElement | null = null;
+  private dim = 0.5;
   /** Draw as if the canvas were this many CSS px wide; 0 = as wide as it is. */
   private modelWidth = 0;
   private energy: ArrayLike<number> = [];
@@ -220,6 +225,22 @@ export class StageRenderer {
 
   setColors(colors: StageColors): void {
     fillColors(this.colors, colors);
+    this.scenery?.setColors(this.colors);
+  }
+
+  setBackground(background: BackgroundId, dim: number): void {
+    this.dim = dim;
+    if (this.scenery) this.scenery.dim = dim;
+    if (background === this.background) return;
+    this.background = background;
+    this.buildScenery();
+  }
+
+  /** For the `image` background. */
+  setBackdrop(picture: HTMLCanvasElement | null): void {
+    if (picture === this.backdrop) return;
+    this.backdrop = picture;
+    if (this.background === 'image') this.buildScenery();
   }
 
   setSkin(skin: SkinId, tint: boolean): void {
@@ -246,7 +267,7 @@ export class StageRenderer {
     this.art = art;
     this.energy = energy;
     this.energyMs = durationMs / Math.max(1, energy.length);
-    this.scenery?.setArt(art);
+    if (this.background !== 'image') this.scenery?.setArt(art);
   }
 
   /** 0 = lights out, 1 = full. */
@@ -1048,9 +1069,7 @@ export class StageRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.DEPTH_TEST);
     gl.clearColor(0, 0, 0, 0);
-    this.scenery = new Scenery(gl);
-    this.scenery.light = this.light;
-    if (this.art) this.scenery.setArt(this.art);
+    this.buildScenery(true);
     return {
       program,
       view: gl.getUniformLocation(program, 'u_view')!,
@@ -1061,6 +1080,22 @@ export class StageRenderer {
       texture,
       picture,
     };
+  }
+
+  /** A place is only built when it is chosen. Without its picture, the player's own is plain. */
+  private buildScenery(first = false): void {
+    const { gl } = this;
+    if (!first && !this.program) return;
+    this.scenery?.destroy();
+    const own = this.background === 'image';
+    const scenery = new Scenery(gl, SCENES[own && !this.backdrop ? 'plain' : this.background]);
+    scenery.light = this.light;
+    scenery.dim = this.dim;
+    const art = own ? this.backdrop : this.art;
+    if (art) scenery.setArt(art);
+    scenery.setColors(this.colors);
+    this.scenery = scenery;
+    if (!first) this.applyViewport();
   }
 
   /** It stays bound to a unit of its own. */

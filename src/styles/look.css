@@ -55,3 +55,12 @@
 @media (max-width: 599px) {
   .play:is([data-score='topLeft'], [data-score='bottomLeft']):not(:has(.practice)) .play-info:has(.play-mods) { left: auto; right: calc(var(--s-16) + var(--safe-right)); max-width: calc(100vw - 17.25rem); text-align: right; }
 }
+
+/* The practice buttons stay easy to read in front of a bright city or picture. */
+@media (min-width: 600px) {
+  .practice { --back: color-mix(in srgb, var(--ground) 65%, transparent); background: var(--back); box-shadow: 0 0 1rem 1rem var(--back); }
+}
+
+.scenes .card { padding: var(--s-4) var(--s-4) var(--s-8); }
+.scenes .card-icon { width: 100%; }
+.scenes .card-icon svg { width: 100%; height: auto; border-radius: 3px; }

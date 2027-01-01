@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { actorsOf, SCENES } from '../../src/game/backdrops.ts';
 import { SKIN_SHAPES } from '../../src/game/skins.ts';
 import { unlocked } from '../../src/store/looks.ts';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/store/settings.ts';
 import { lockReason } from '../../src/store/unlocks.ts';
-import { SKINS } from '../../src/types.ts';
+import { BACKGROUNDS, SKINS } from '../../src/types.ts';
 
 vi.mock('../../src/store/unlocks.ts', () => ({ lockReason: vi.fn(() => null) }));
 const lock = (...ids: string[]) => vi.mocked(lockReason).mockImplementation((_, id) => (ids.includes(id) ? 'Play more' : null));
@@ -30,5 +31,24 @@ describe('note skins', () => {
       expect(kinds).toHaveLength(4);
       for (const inset of [body, tail]) expect(inset > 0 && inset < 0.3).toBe(true);
     }
+  });
+});
+
+describe('backgrounds', () => {
+  it('have the parts they need', () => {
+    for (const id of BACKGROUNDS) {
+      const scene = SCENES[id];
+      expect(scene.sharp).toContain('#version 300 es');
+      expect([scene.vertex, scene.fragment, scene.actors].filter((part) => part === null).length % 3).toBe(0);
+      expect(Number.isInteger(actorsOf(id))).toBe(true);
+      // No more to draw than the concert has.
+      expect(actorsOf(id)).toBeLessThanOrEqual(actorsOf('concert'));
+      if (scene.actors) expect(scene.actors().every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it('are kept when they are known, and the picture is darkened within limits', () => {
+    expect(sanitizeSettings({ background: 'city', backgroundDim: 7 })).toMatchObject({ background: 'city', backgroundDim: 1 });
+    expect(sanitizeSettings({ background: 'beach', backgroundDim: '0' })).toMatchObject({ background: 'concert', backgroundDim: 0.5 });
   });
 });

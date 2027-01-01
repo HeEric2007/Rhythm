@@ -1,11 +1,12 @@
 import type { StageLayout } from './layout.ts';
+import { C } from './palette.ts';
 import { buildProgram } from './shaders.ts';
 
 /** Soft light needs few pixels: it is drawn small and stretched. */
 const GLOW_HEIGHT = 360;
 const PEOPLE = 420;
 const EMBERS = 110;
-const CROWD_FLOATS = 8;
+export const CROWD_FLOATS = 8;
 
 const SCREEN_VERTEX = `#version 300 es
 out vec2 v_uv;
@@ -225,27 +226,44 @@ const STICKS = [[0.35, 0.62, 1], [1, 0.68, 0.2], [0.3, 0.86, 0.75], [1, 0.42, 0.
 
 export type ArtSource = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
-const uniforms = (gl: WebGL2RenderingContext, program: WebGLProgram): ((name: string) => WebGLUniformLocation | null) => {
+const uniforms = (gl: WebGL2RenderingContext, program: WebGLProgram | null): ((name: string) => WebGLUniformLocation | null) => {
   const found = new Map<string, WebGLUniformLocation | null>();
   return (name) => {
     let at = found.get(name);
+    if (program === null) return null;
     if (at === undefined) found.set(name, (at = gl.getUniformLocation(program, name)));
     return at;
   };
 };
 
-/** The concert behind the highway: two full-screen passes and one static instanced draw. */
+/** Shaders of a place. Each may use any of the uniforms set below; what it does not have is skipped. */
+export interface SceneDef {
+  /** Soft light, drawn small into `u_glow`; null when it has none. */
+  glow: string | null;
+  /** The whole picture. */
+  sharp: string;
+  /** What moves in front of it, as instances of CROWD_FLOATS each. */
+  vertex: string | null;
+  fragment: string | null;
+  actors: (() => Float32Array) | null;
+}
+
+export const CONCERT: SceneDef = { glow: GLOW, sharp: WALL, vertex: CROWD_VERTEX, fragment: CROWD_FRAGMENT, actors: crowdData };
+
+/** The place behind the highway: at most two full-screen passes and one static instanced draw. */
 export class Scenery {
   /** 0 = lights out, 1 = full. */
   light = 0.7;
   /** 0 to 1: a long combo makes everything brighter and the crowd livelier. */
   fever = 0;
   crowd = true;
+  /** How much the player's own picture is darkened. */
+  dim = 0.5;
 
   private readonly gl: WebGL2RenderingContext;
-  private readonly glow: WebGLProgram;
+  private readonly glow: WebGLProgram | null;
   private readonly wall: WebGLProgram;
-  private readonly people: WebGLProgram;
+  private readonly people: WebGLProgram | null;
   private readonly glowAt;
   private readonly wallAt;
   private readonly peopleAt;
@@ -259,11 +277,11 @@ export class Scenery {
   private glowW = 0;
   private glowH = 0;
 
-  constructor(gl: WebGL2RenderingContext) {
+  constructor(gl: WebGL2RenderingContext, scene: SceneDef = CONCERT) {
     this.gl = gl;
-    this.glow = buildProgram(gl, SCREEN_VERTEX, GLOW);
-    this.wall = buildProgram(gl, SCREEN_VERTEX, WALL);
-    this.people = buildProgram(gl, CROWD_VERTEX, CROWD_FRAGMENT);
+    this.glow = scene.glow ? buildProgram(gl, SCREEN_VERTEX, scene.glow) : null;
+    this.wall = buildProgram(gl, SCREEN_VERTEX, scene.sharp);
+    this.people = scene.vertex && scene.fragment ? buildProgram(gl, scene.vertex, scene.fragment) : null;
     this.glowAt = uniforms(gl, this.glow);
     this.wallAt = uniforms(gl, this.wall);
     this.peopleAt = uniforms(gl, this.people);
@@ -277,7 +295,7 @@ export class Scenery {
     this.frame = gl.createFramebuffer();
     this.none = gl.createVertexArray();
 
-    const data = crowdData();
+    const data = scene.actors?.() ?? new Float32Array(CROWD_FLOATS);
     this.count = data.length / CROWD_FLOATS;
     this.array = gl.createVertexArray();
     this.buffer = gl.createBuffer();
@@ -300,6 +318,16 @@ export class Scenery {
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 
+  /** The player's colours, as a table in the order of C. */
+  setColors(table: Float32Array): void {
+    const { gl } = this;
+    for (const [program, at] of [[this.glow, this.glowAt], [this.wall, this.wallAt], [this.people, this.peopleAt]] as const) {
+      if (!program) continue;
+      gl.useProgram(program);
+      for (const [name, color] of [['u_outer', C.Lane], ['u_inner', C.Lane + 1], ['u_floor', C.Highway]] as const) gl.uniform3fv(at(name), table, color * 3, 3);
+    }
+  }
+
   resize(l: StageLayout): void {
     const { gl } = this;
     const h = Math.min(GLOW_HEIGHT, l.height);
@@ -317,14 +345,19 @@ export class Scenery {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     const rect = [x / l.width, y / l.height, ww / l.width, wh / l.height] as const;
-    gl.useProgram(this.glow);
-    gl.uniform4f(this.glowAt('u_wall'), ...rect);
-    gl.uniform1f(this.glowAt('u_center'), l.cx / l.width);
-    gl.uniform1f(this.glowAt('u_aspect'), l.width / l.height);
+    if (this.glow) {
+      gl.useProgram(this.glow);
+      gl.uniform4f(this.glowAt('u_wall'), ...rect);
+      gl.uniform1f(this.glowAt('u_center'), l.cx / l.width);
+      gl.uniform1f(this.glowAt('u_aspect'), l.width / l.height);
+    }
     gl.useProgram(this.wall);
+    gl.uniform1f(this.wallAt('u_center'), l.cx / l.width);
+    gl.uniform1f(this.wallAt('u_aspect'), l.width / l.height);
     gl.uniform4f(this.wallAt('u_wall'), ...rect);
     gl.uniform2f(this.wallAt('u_view'), l.width, l.height);
     gl.uniform1f(this.wallAt('u_scale'), l.scale);
+    if (!this.people) return;
     gl.useProgram(this.people);
     gl.uniform2f(this.peopleAt('u_view'), l.width, l.height);
     gl.uniform1f(this.peopleAt('u_center'), l.cx);
@@ -342,28 +375,33 @@ export class Scenery {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.none);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
-    gl.viewport(0, 0, this.glowW, this.glowH);
-    gl.useProgram(this.glow);
-    gl.uniform1f(this.glowAt('u_time'), seconds);
-    gl.uniform1f(this.glowAt('u_beat'), beat);
-    gl.uniform1f(this.glowAt('u_energy'), energy);
-    gl.uniform1f(this.glowAt('u_light'), light);
-    gl.uniform1f(this.glowAt('u_fever'), this.fever);
-    // Rendering into a texture that is bound for sampling elsewhere is fine, sampling it here is not.
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (this.glow) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
+      gl.viewport(0, 0, this.glowW, this.glowH);
+      gl.useProgram(this.glow);
+      gl.uniform1f(this.glowAt('u_time'), seconds);
+      gl.uniform1f(this.glowAt('u_beat'), beat);
+      gl.uniform1f(this.glowAt('u_energy'), energy);
+      gl.uniform1f(this.glowAt('u_light'), light);
+      gl.uniform1f(this.glowAt('u_fever'), this.fever);
+      // Rendering into a texture that is bound for sampling elsewhere is fine, sampling it here is not.
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, width, height);
-    gl.bindTexture(gl.TEXTURE_2D, this.target);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, width, height);
+      gl.bindTexture(gl.TEXTURE_2D, this.target);
+    }
     gl.useProgram(this.wall);
     gl.uniform1f(this.wallAt('u_beat'), beat);
     gl.uniform1f(this.wallAt('u_light'), light);
+    gl.uniform1f(this.wallAt('u_energy'), energy);
+    gl.uniform1f(this.wallAt('u_fever'), this.fever);
+    gl.uniform1f(this.wallAt('u_dim'), this.dim);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     gl.enable(gl.BLEND);
-    if (!this.crowd) return;
+    if (!this.crowd || !this.people) return;
     gl.useProgram(this.people);
     gl.uniform1f(this.peopleAt('u_time'), seconds);
     gl.uniform1f(this.peopleAt('u_beat'), beat);

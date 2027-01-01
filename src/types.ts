@@ -66,6 +66,10 @@ export type ModId = (typeof MODS)[number];
 export const HIT_SOUNDS = ['tick', 'clap', 'drum', 'bell', 'soft', 'own', 'off'] as const;
 export type HitSoundId = (typeof HIT_SOUNDS)[number];
 
+/** What is behind the stage. `image` is the player's own picture. */
+export const BACKGROUNDS = ['concert', 'space', 'city', 'plain', 'image'] as const;
+export type BackgroundId = (typeof BACKGROUNDS)[number];
+
 /** Shapes of the notes. `image` is the player's own picture, cut to a circle. */
 export const SKINS = ['circle', 'bar', 'diamond', 'arrow', 'image', 'star', 'hex'] as const;
 export type SkinId = (typeof SKINS)[number];
@@ -157,6 +161,9 @@ export interface Settings {
   skinTint: boolean;
   hitSound: HitSoundId;
   layout: StageShape;
+  background: BackgroundId;
+  /** 0 to 1; how much the player's own picture is darkened. */
+  backgroundDim: number;
   /** null = follow the OS. */
   reducedMotion: boolean | null;
   showFps: boolean;

@@ -49,7 +49,6 @@ const playTab: Tab = {
       section('While you play', ...playSettings(s)),
       section(
         'Comfort',
-        slider({ label: 'Stage lights', min: 0, max: 1, step: 0.05, value: s.stageLight, format: share, onInput: (stageLight) => updateSettings({ stageLight }) }).el,
         toggle('Less motion', reducedMotion(), (reduced) => {
           updateSettings({ reducedMotion: reduced });
           setMotionOverride(reduced);

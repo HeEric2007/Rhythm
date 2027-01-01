@@ -166,6 +166,10 @@ async function menus(): Promise<void> {
     await page.getByRole('button', { name: 'Diamonds' }).click();
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `${OUT}skins.png` });
+    await page.getByRole('tab', { name: 'Stage' }).click();
+    await page.getByRole('button', { name: 'Neon city' }).click();
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${OUT}backgrounds.png` });
     await page.getByRole('tab', { name: 'Layout' }).click();
     await page.getByRole('slider', { name: 'Camera angle' }).fill('0.6');
     await page.getByRole('radio', { name: 'Side' }).check();
@@ -177,6 +181,7 @@ async function menus(): Promise<void> {
     assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /showFps\\*":true/);
     assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /approachMs\\*":500/);
     assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /skin\\*":\\*"diamond.*hitSound\\*":\\*"clap.*camera\\*":0.6,.*side/);
+    assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /background\\*":\\*"city/);
     const painted = await page.evaluate(() => ['--lane-0', '--hold-0', '--hold-2', '--lane-1'].map((v) => document.documentElement.style.getPropertyValue(v)));
     assert.deepEqual(painted, ['#ff3366', '#33ff99', '#33ff99', '#8ee6d8']);
   });

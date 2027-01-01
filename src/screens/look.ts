@@ -1,18 +1,19 @@
-import { SKIN_NAME } from '../store/looks.ts';
+import { BACKGROUND_NAME, SKIN_NAME } from '../store/looks.ts';
 import { DEFAULT_SHAPE, SHAPE_RANGE } from '../store/layout.ts';
 import { importPicture, ownPicture } from '../store/pictures.ts';
 import { getSettings, updateSettings } from '../store/settings.ts';
 import { lockReason } from '../store/unlocks.ts';
-import { SKINS, type Settings, type StageShape } from '../types.ts';
+import { BACKGROUNDS, SKINS, type Settings, type StageShape } from '../types.ts';
 import { cards, filePicker } from '../ui/cards.ts';
 import { button, choice, slider, toggle } from '../ui/controls.ts';
 import { h } from '../ui/dom.ts';
-import { skinIcon } from '../ui/icons.ts';
+import { backgroundIcon, skinIcon } from '../ui/icons.ts';
 import { tabs, type Tab } from '../ui/tabs.ts';
 import { colorControls } from './colors.ts';
 import { stagePreview } from './preview.ts';
 
 let lastOpen = 'colors';
+const share = (v: number): string => `${Math.round(v * 100)}%`;
 
 /** Everything about how the stage looks, under a small stage that shows it. */
 export function lookTab(): Tab {
@@ -25,6 +26,7 @@ export function lookTab(): Tab {
       const parts: Tab[] = [
         { id: 'colors', label: 'Colors', panel: () => [colorControls()] },
         { id: 'notes', label: 'Notes', panel: () => [skinControls()] },
+        { id: 'stage', label: 'Stage', panel: () => [stageControls()] },
         { id: 'layout', label: 'Layout', panel: () => [layoutControls()] },
       ];
       const { bar, panel, leave } = tabs({ label: 'Look', tabs: parts, start: lastOpen, onChange: (id) => (lastOpen = id) });
@@ -75,7 +77,47 @@ function skinControls(): HTMLElement {
   return heading('Shape', shapes.el, own);
 }
 
-const share = (v: number): string => `${Math.round(v * 100)}%`;
+function stageControls(): HTMLElement {
+  const s = getSettings();
+  const own = h('div', { class: 'stack-8', hidden: s.background !== 'image' });
+  let has = false;
+  const places = cards({
+    label: 'Background',
+    class: 'scenes',
+    cards: BACKGROUNDS.map((id) => ({ value: id, label: BACKGROUND_NAME[id], icon: backgroundIcon(id), locked: null })),
+    value: s.background,
+    onPick: (background) => {
+      own.hidden = background !== 'image';
+      if (background === 'image' && !has) {
+        picker.open();
+        places.set(getSettings().background);
+      } else updateSettings({ background });
+    },
+  });
+  const picker = filePicker({
+    label: 'Choose a picture',
+    accept: 'image/*',
+    async pick(file) {
+      await importPicture('background', file);
+      has = true;
+      updateSettings({ background: 'image' });
+      places.set('image');
+    },
+  });
+  void ownPicture('background').then((picture) => (has = picture !== null));
+  own.append(
+    picker.el,
+    slider({ label: 'Darken the picture', min: 0, max: 1, step: 0.05, value: s.backgroundDim, format: share, onInput: (backgroundDim) => updateSettings({ backgroundDim }) }).el,
+    h('p', { class: 'hint' }, 'The darker it is, the easier the notes are to see. It stays on this device.'),
+  );
+  return h(
+    'div',
+    { class: 'stack-24' },
+    heading('Background', places.el, own),
+    slider({ label: 'Stage lights', min: 0, max: 1, step: 0.05, value: s.stageLight, format: share, onInput: (stageLight) => updateSettings({ stageLight }) }).el,
+  );
+}
+
 /** The camera is stored as a size, but players think in angles. */
 const angle = (v: number): string => `${Math.round(v * 90)}°`;
 
