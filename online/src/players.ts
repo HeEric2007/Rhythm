@@ -1,0 +1,48 @@
+import type { Account } from '../../src/online/protocol.ts';
+import { cleanName } from '../../src/online/names.ts';
+import type { Env } from './env.ts';
+import { json, readJson, Refusal } from './http.ts';
+
+/** No letters that look alike, because people read ids out loud. */
+const LETTERS = '23456789abcdefghjkmnpqrstuvwxyz';
+export const randomCode = (length: number): string => {
+  let code = '';
+  // Values past the last full round would make the first letters more likely.
+  while (code.length < length) for (const byte of crypto.getRandomValues(new Uint8Array(length))) if (byte < 248 && code.length < length) code += LETTERS[byte % 31];
+  return code;
+};
+
+async function hash(secret: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export interface Player {
+  id: string;
+  name: string;
+}
+
+/** POST /players {name}: a new player. The secret is shown this once and only its hash is kept. */
+export async function createPlayer(request: Request, env: Env): Promise<Response> {
+  const name = cleanName((await readJson(request)).name);
+  if (!name) throw new Refusal('bad_request', 'Choose a name with 2 to 20 letters.');
+  const account: Account = { id: randomCode(10), secret: randomCode(32), name };
+  await env.DB.prepare('INSERT INTO players (id, secret_hash, name, created_at) VALUES (?, ?, ?, ?)').bind(account.id, await hash(account.secret), name, Date.now()).run();
+  return json(account, 201);
+}
+
+/** The player a secret belongs to, or null. `credentials` looks like `<id>.<secret>`. */
+export async function findPlayer(credentials: string, env: Env): Promise<Player | null> {
+  const match = /^([2-9a-z]{10})\.([2-9a-z]{32})$/.exec(credentials);
+  if (!match) return null;
+  const row = await env.DB.prepare('SELECT id, name, secret_hash FROM players WHERE id = ?').bind(match[1]).first<Player & { secret_hash: string }>();
+  if (!row || row.secret_hash !== (await hash(match[2]))) return null;
+  return { id: row.id, name: row.name };
+}
+
+/** From the header `Authorization: Bearer <id>.<secret>`. */
+export async function signedIn(request: Request, env: Env): Promise<Player> {
+  const player = await findPlayer(/^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1] ?? '', env);
+  if (!player) throw new Refusal('not_signed_in', 'This device is not signed in any more.');
+  return player;
+}

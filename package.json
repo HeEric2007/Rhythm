@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "NODE_ENV=production node server/index.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p online",
     "test": "vitest run",
     "test:e2e": "node e2e/run.ts",
     "demo-chart": "node scripts/demo-chart.ts",
@@ -20,16 +20,21 @@
     "app:pack": "npm run app:build && electron-builder",
     "test:app": "node e2e/app.ts",
     "test:site": "node e2e/site.ts",
+    "online": "WRANGLER_SEND_METRICS=false wrangler d1 migrations apply DB --local -c online/wrangler.jsonc && WRANGLER_SEND_METRICS=false wrangler dev -c online/wrangler.jsonc",
+    "online:deploy": "node scripts/online-deploy.ts",
+    "test:online": "vitest run --config vitest.online.ts",
     "site:build": "tsc --noEmit && vite build --mode pages --base=/Rhythm/ --outDir dist-site --emptyOutDir"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261229.1",
     "@types/node": "^26.6.12",
     "electron": "^45.8.3",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.2"

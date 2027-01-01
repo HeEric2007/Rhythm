@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
+import { ONLINE_URL } from '../src/app/links.ts';
 import { etagMatches, sendFile } from './files.ts';
 
 const brotli = promisify(brotliCompress);
@@ -44,6 +45,11 @@ export const ISOLATION_HEADERS: Record<string, string> = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
+/** The online server is the only other place the page may talk to and take pictures from. */
+const online = process.env.VITE_ONLINE_URL || ONLINE_URL;
+const ONLINE = online ? ` ${new URL(online).origin}` : '';
+const ONLINE_LIVE = ONLINE.replace(/ http/, ' ws');
+
 const SECURITY_HEADERS: Record<string, string> = {
   ...ISOLATION_HEADERS,
   'Cross-Origin-Resource-Policy': 'same-origin',
@@ -55,10 +61,10 @@ const SECURITY_HEADERS: Record<string, string> = {
     "script-src 'self'",
     "worker-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data:",
+    `img-src 'self' blob: data:${ONLINE}`,
     "media-src 'self' blob:",
     "font-src 'self' data:",
-    "connect-src 'self' blob:",
+    `connect-src 'self' blob:${ONLINE}${ONLINE_LIVE}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
