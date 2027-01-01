@@ -14,7 +14,7 @@ import { LaneInput } from './input.ts';
 import { Judge } from './judge.ts';
 import type { JudgeSink } from './judge.ts';
 import { NO_INSETS } from './layout.ts';
-import type { Insets } from './layout.ts';
+import type { Insets, StageLayout } from './layout.ts';
 import { applyLook } from './look.ts';
 import type { ArtSource } from './scenery.ts';
 import { PLAIN } from './mode.ts';
@@ -81,6 +81,8 @@ export interface GameSessionOptions {
   onPass?(result: PlayResult): void;
   /** The run is lost: the session has stopped and waits for restart() or playOn(). A live one goes on with this result. */
   onFail?(reason: 'miss' | 'health', result: PlayResult): void;
+  /** Things on the screen have moved, for what is shown beside the highway. */
+  onLayout?(layout: StageLayout): void;
   /** The session has paused itself (hidden tab, lost focus, audio interrupted). */
   onPauseRequest(): void;
 }
@@ -360,6 +362,15 @@ export class GameSession implements JudgeSink {
     if (this.phase === 'playing' && now - this.lastFrame > 400) this.step(now, 0);
   }
 
+  get score(): number {
+    return this.judge.score;
+  }
+
+  /** 0 for whoever is out. */
+  get combo(): number {
+    return this.out ? 0 : this.judge.combo;
+  }
+
   /** Live: go to the end at once, when nobody plays any more. */
   endNow(): void {
     if (this.phase === 'playing') this.finish();
@@ -473,7 +484,7 @@ export class GameSession implements JudgeSink {
     const { song, countdown } = this;
     r.score = this.judge.score;
     r.accuracy = this.judge.accuracy;
-    r.combo = this.out ? 0 : this.judge.combo;
+    r.combo = this.combo;
     r.fever = this.fever.level * (r.reducedMotion ? 0.5 : 1);
     r.racing = this.ghost !== null && this.settings.ghost;
     // Slow enough to be read.
@@ -689,6 +700,7 @@ export class GameSession implements JudgeSink {
       const stage = this.options.canvas.getBoundingClientRect().left + layout.left / layout.scale;
       this.input.setBounds(left, top, width, height, stage, layout.lane / layout.scale);
     }
+    this.options.onLayout?.(this.renderer.layout);
     this.redraw();
   };
 }

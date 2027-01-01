@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CLOSED, MAX_PLAYERS, PARTY_VERSION, PING, PING_EVERY_MS, PONG } from '../../src/online/party-protocol.ts';
+import { CLOSED, LIVE_EVERY_MS, MAX_PLAYERS, PARTY_VERSION, PING, PING_EVERY_MS, PONG } from '../../src/online/party-protocol.ts';
 import type { FromParty, PartyState, ToParty } from '../../src/online/party-protocol.ts';
 import { cleanCode, CODE_LENGTH, CODE_LETTERS, finish, join, leave, lose, newParty, nextDue, pickSong, quit, readMessage, report, running, seatOf, setMode, settleTime, start } from '../../src/online/party-rules.ts';
 import type { Env } from './env.ts';
@@ -42,6 +42,9 @@ interface Pace {
 export class Party extends DurableObject<Env> {
   private party: PartyState | null;
   private readonly paces = new WeakMap<WebSocket, Pace>();
+  /** Scores that have changed since everyone was told, by place in the round. Players send new ones all the time. */
+  private readonly live = new Map<number, [score: number, combo: number]>();
+  private liveTold = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -89,6 +92,7 @@ export class Party extends DurableObject<Env> {
     if (!this.party || !id || !seatOf(this.party, id)) return;
     if (message.t === 'time') return send(ws, { t: 'time', at: message.at, now });
     if (message.t === 'react') return this.react(ws, id, message.no, now);
+    if (message.t === 'live') return this.follow(this.party, id, message, now);
     if (message.t === 'leave') return this.part(ws, id, now);
     const wasLoading = seatOf(this.party, id)!.state === 'loading';
     if (this.apply(this.party, ws, id, message, now)) this.changed(!(wasLoading && message.t === 'seat' && message.state === 'loading'));
@@ -143,7 +147,7 @@ export class Party extends DurableObject<Env> {
   }
 
   /** Returns whether anything is different now. */
-  private apply(party: PartyState, ws: WebSocket, id: string, message: Exclude<ToParty, { t: 'hello' | 'time' | 'react' | 'leave' }>, now: number): boolean {
+  private apply(party: PartyState, ws: WebSocket, id: string, message: Exclude<ToParty, { t: 'hello' | 'time' | 'react' | 'live' | 'leave' }>, now: number): boolean {
     switch (message.t) {
       case 'seat':
         if (!report(party, id, message)) return false;
@@ -165,6 +169,7 @@ export class Party extends DurableObject<Env> {
       case 'mode':
         return setMode(party, message.mode);
       case 'start':
+        this.live.clear();
         return start(party, message.anyway, now, crypto.getRandomValues(new Uint32Array(1))[0]);
       case 'remove':
         if (message.id === id || !seatOf(party, message.id)) return false;
@@ -183,6 +188,17 @@ export class Party extends DurableObject<Env> {
     if (now - pace.reactedAt < REACT_EVERY_MS) return;
     pace.reactedAt = now;
     this.tell({ t: 'react', id, no });
+  }
+
+  /** Collects scores and passes them on together, so that every player hears about all of them twice a second. */
+  private follow({ round }: PartyState, id: string, { no, score, combo }: Extract<ToParty, { t: 'live' }>, now: number): void {
+    const run = round?.runs.findIndex((r) => r.id === id) ?? -1;
+    if (!round || round.no !== no || round.over || round.runs[run]?.state !== 'playing') return;
+    this.live.set(run, [score, combo]);
+    if (now - this.liveTold < LIVE_EVERY_MS * 0.8) return;
+    this.liveTold = now;
+    this.tell({ t: 'live', no, runs: [...this.live].map(([at, [s, c]]) => [at, s, c]) });
+    this.live.clear();
   }
 
   private part(ws: WebSocket, id: string, now: number): void {

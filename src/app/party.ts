@@ -41,6 +41,8 @@ export class PartySession {
   song: Song | null = null;
   /** What went wrong with it, in full. Others only get a word for it. */
   trouble = '';
+  /** Latest scores of the running song, by their place in the list of runs. */
+  readonly live = new Map<number, { score: number; combo: number }>();
   private have: { song: PartySong; rate: number } | null = null;
   private link!: PartyLink;
   private readonly watchers = new Set<PartyWatcher>();
@@ -83,6 +85,10 @@ export class PartySession {
           resolve(session);
         },
         react: (id, no) => session.watchers.forEach((w) => w.react?.(id, no)),
+        live: (no, runs) => {
+          if (no !== session.party.round?.no) return;
+          for (const [run, score, combo] of runs) session.live.set(run, { score, combo });
+        },
         broken: () => {
           session.connected = false;
           session.changed();
@@ -263,6 +269,7 @@ export class PartySession {
   private play(run: PartyRun): void {
     const { no, startAt } = this.party.round!;
     this.playing = true;
+    this.live.clear();
     const measured = this.link.measure();
     const over = (): void => {
       this.playing = false;

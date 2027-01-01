@@ -189,6 +189,29 @@ it('gives everyone the same start, and ends when all results are in', async () =
   expect(wins).toEqual({ [players[1].id]: 1 });
 });
 
+it('passes scores on together, at most twice a second, and only while a song runs', async () => {
+  const { all } = await gather(3);
+  const [a, b, c] = all;
+  await getReady(all);
+  a.send({ t: 'live', no: 1, score: 1, combo: 1 });
+  a.send({ t: 'start', anyway: false });
+  await Promise.all(all.map((x) => x.until((p) => p.round !== null)));
+  for (let i = 1; i <= 8; i++) {
+    a.send({ t: 'live', no: 1, score: i * 1000, combo: i });
+    b.send({ t: 'live', no: 1, score: i * 2000, combo: 0 });
+    b.send({ t: 'live', no: 9, score: 999_999, combo: 0 });
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  const heard = c.heard.filter((m) => m.t === 'live');
+  expect(heard.length).toBeGreaterThanOrEqual(3);
+  expect(heard.length).toBeLessThanOrEqual(6);
+  const last = new Map(heard.flatMap((m) => m.runs).map(([run, score]) => [run, score]));
+  expect(last.get(0)).toBeGreaterThanOrEqual(6000);
+  expect(last.get(1)).toBeGreaterThanOrEqual(12_000);
+  expect(last.get(1)).toBeLessThanOrEqual(16_000);
+  expect(last.has(2)).toBe(false);
+});
+
 it('keeps the seat of a lost player, also in a song, and hands over when the host leaves', async () => {
   const { code, all: [a, b, c] } = await gather(3);
   await getReady([a, b, c]);

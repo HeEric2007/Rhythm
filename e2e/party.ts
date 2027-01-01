@@ -156,6 +156,15 @@ try {
     await friend.evaluate(() => (window as unknown as { sockets: WebSocket[] }).sockets.at(-1)!.close());
     await friend.waitForFunction(() => (window as unknown as { sockets: WebSocket[] }).sockets.length === 2, undefined, { timeout: 5000 });
   });
+  await step('everyone sees the scores of the others while they play', async () => {
+    for (let i = 0; i < 90; i++) await host.keyboard.press('dfjk'[i % 4], { delay: 30 });
+    const score = async (page: Page, kind: string): Promise<string | null> => page.locator(`.live-ranking[data-kind="${kind}"] .rank-score`).first().textContent();
+    assert.notEqual(await score(host, 'full'), '0');
+    await pages[1].locator('.live-ranking p b', { hasText: '2nd' }).waitFor({ timeout: 3000 });
+    if (count > 2) assert.notEqual(await score(pages[2], 'full'), '0');
+    await host.screenshot({ path: `${out}/party-play.png` });
+    await pages[1].screenshot({ path: `${out}/party-play-phone.png` });
+  });
   await step('everyone is in the results', async () => {
     for (let i = 0; !(await host.locator('.standing').count()); i++) {
       assert(i < 600, 'the song ends');

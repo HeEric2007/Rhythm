@@ -10,6 +10,8 @@ export const START_MS = 5000;
 export const PING = 'ping';
 export const PONG = 'pong';
 export const PING_EVERY_MS = 20_000;
+/** While playing everyone tells their score this often, as long as it changes. */
+export const LIVE_EVERY_MS = 500;
 
 /** Only songs that everyone can get by themselves. */
 export type PartySong = { kind: 'demo' } | { kind: 'youtube'; id: string };
@@ -96,6 +98,7 @@ export type ToParty =
   | { t: 'react'; no: number }
   | { t: 'leave' }
   // Only from a player in the round `no`.
+  | { t: 'live'; no: number; score: number; combo: number }
   | { t: 'done'; no: number; result: RunReport }
   | { t: 'quit'; no: number }
   // Only from the host.
@@ -108,7 +111,9 @@ export type ToParty =
 export type FromParty =
   | { t: 'party'; party: PartyState; now: number }
   | { t: 'time'; at: number; now: number }
-  | { t: 'react'; id: string; no: number };
+  | { t: 'react'; id: string; no: number }
+  /** How it stands in the round `no`. `run` is a place in its list of runs; who is missing has nothing new. */
+  | { t: 'live'; no: number; runs: [run: number, score: number, combo: number][] };
 
 /** Why the server ended the connection. After these a player does not come back by themselves. */
 export const CLOSED = {

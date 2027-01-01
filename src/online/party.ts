@@ -19,6 +19,8 @@ export interface PartyEvents {
   /** After every connection, also the first. What was sent while it was gone did not arrive. */
   connected(party: PartyState): void;
   react(id: string, no: number): void;
+  /** Scores of the round `no`, by their place in its list of runs. */
+  live(no: number, runs: [run: number, score: number, combo: number][]): void;
   /** The connection broke, and is being made again. */
   broken(): void;
   /** It is over, and this is why. `refused` when the server does not know the player. */
@@ -98,7 +100,8 @@ export class PartyLink {
     if (message.t === 'time') {
       this.clock.add(message.at, message.now, at);
       this.answered?.();
-    } else if (message.t === 'react') this.events.react(message.id, message.no);
+    } else if (message.t === 'live') this.events.live(message.no, message.runs);
+    else if (message.t === 'react') this.events.react(message.id, message.no);
     else if (message.t === 'party') {
       const fresh = !this.open;
       if (fresh) {

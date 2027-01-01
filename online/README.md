@@ -57,3 +57,10 @@ computer can't be told apart from anyone else, so nobody can give the player bac
 About three requests (the leaderboard before and after, and the run), up to 170 rows read and at most 14 written. A new best run
 takes the server 1 to 4 ms to play again, of the 10 ms it may use. The free plan has 100,000 requests, 5 million rows read and
 100,000 rows written a day.
+
+## What a party costs
+
+Somebody who plays sends two small messages a second, and Cloudflare counts twenty of them as one request: 360 requests per player
+and hour. Four friends who play for two hours without a break use about 3,000 of the 100,000 requests of a day, and with at most
+eight players in a party no single one can use them up. What the server sends is free, and a party sleeps while nobody does
+anything. A party keeps names, scores and the address of the YouTube song until the last player has left, and nothing after that.

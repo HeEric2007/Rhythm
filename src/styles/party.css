@@ -106,3 +106,32 @@
 
 /* The next song is always one click away, however many players there are. */
 .party-results .results-actions { position: sticky; bottom: 0; padding-block: var(--s-16) calc(var(--s-16) + var(--safe-bottom)); background: linear-gradient(transparent, var(--ground) 1rem); }
+
+/* ---------- The live ranking ---------- */
+/* Fixed sizes all the way down: a new score must never lay out the page in the middle of a song. */
+.live-ranking { position: absolute; contain: strict; pointer-events: none; border-radius: var(--radius); background: rgb(9 13 24 / 0.55); }
+.live-ranking ol, .live-ranking p { position: absolute; inset: 0; }
+/* Only a change of places moves. Moving the bars all the time costs a style pass per frame, for steps of a pixel. */
+.live-ranking li { position: absolute; inset: 0 0 auto; height: 38px; contain: strict; will-change: transform; transition: transform var(--spatial-fast); }
+.live-ranking li > * { position: absolute; white-space: nowrap; overflow: hidden; }
+.live-ranking li[data-me] { background: rgb(255 185 56 / 0.16); }
+.live-ranking li .portrait { left: 6px; top: 6px; width: 24px; height: 24px; }
+.live-ranking li b { left: 38px; top: 2px; width: 92px; height: 19px; line-height: 19px; font-size: 0.875rem; text-overflow: ellipsis; }
+.rank-combo { left: 38px; top: 19px; width: 70px; height: 16px; font-size: 0.75rem; line-height: 16px; color: var(--muted); }
+.rank-score { right: 8px; top: 7px; width: 78px; height: 22px; line-height: 22px; text-align: right; font-weight: 700; }
+.live-ranking li > i { left: 0; bottom: 0; width: 100%; height: 2px; background: var(--ice); opacity: 0.6; transform: scaleX(0); transform-origin: left; }
+.live-ranking li[data-me] > i { background: var(--amber); opacity: 1; }
+.live-ranking :is([data-mark='Out'], [data-mark='Left'], [data-mark='Lost']) > :not(.rank-combo) { opacity: 0.55; }
+.live-ranking :is([data-mark='Out'], [data-mark='Left'], [data-mark='Lost']) .rank-combo { color: #ff9a90; font-weight: 650; }
+
+.live-ranking[data-kind='slim'] li { height: 26px; }
+.live-ranking[data-kind='slim'] .portrait { display: none; }
+.live-ranking[data-kind='slim'] li b { left: 6px; top: 3px; width: 68px; font-size: var(--t-small); }
+.live-ranking[data-kind='slim'] .rank-combo { left: 76px; top: 5px; width: 32px; font-size: 0.6875rem; text-align: right; }
+.live-ranking[data-kind='slim'] .rank-score { right: 5px; top: 2px; width: 62px; font-size: var(--t-small); }
+
+.live-ranking:is([data-kind='full'], [data-kind='slim']) p, .live-ranking:is([data-kind='place'], [data-kind='tiny']) ol { display: none; }
+.live-ranking p { text-align: center; }
+.live-ranking p > * { position: absolute; inset: 1px 0 auto; height: 20px; line-height: 20px; }
+.live-ranking p > span { inset: 20px 0 auto; height: 16px; line-height: 16px; font-size: 0.75rem; color: var(--ice); }
+[data-motion='reduced'] .live-ranking li { transition: none; }

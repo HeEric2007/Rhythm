@@ -28,3 +28,9 @@ export function bigFace(id: string, size: number): HTMLElement {
   void remember(id).then((card) => card && el.replaceWith(draw(card, size)));
   return el;
 }
+
+/** For while a song is played: never asks for anything. */
+export function knownFace(id: string, size: number): HTMLElement {
+  const known = seen.get(id);
+  return known ? draw(known, size) : blank(size);
+}

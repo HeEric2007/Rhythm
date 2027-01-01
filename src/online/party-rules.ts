@@ -212,6 +212,8 @@ export function readMessage(text: string): ToParty | null {
       return typeof m.no === 'number' && m.no in REACTIONS ? { t: 'react', no: m.no } : null;
     case 'leave':
       return { t: 'leave' };
+    case 'live':
+      return { t: 'live', no: whole(m.no, 1e9), score: whole(m.score, 1_000_000), combo: whole(m.combo, 100_000) };
     case 'done':
       return { t: 'done', no: whole(m.no, 1e9), result: cleanResult(m.result) };
     case 'quit':

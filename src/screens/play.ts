@@ -197,9 +197,11 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     enter() {
       const css = getComputedStyle(document.documentElement);
       const inset = (side: string): number => parseFloat(css.getPropertyValue(`--safe-${side}`)) || 0;
+      const safeArea = { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') };
       session = new GameSession({
         canvas, touchTarget: canvas, engine, buffer, beatmap, chart: practice ? sectionChart(chart, practice) : chart, section: practice, settings, trackId: meta.id, autoplay, replay: watch?.replay, mode,
-        live: !!party, reducedMotion: reducedMotion(), safeArea: { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') },
+        live: !!party, reducedMotion: reducedMotion(), safeArea,
+        onLayout: together && ((layout) => together.place(layout, safeArea)),
         onEnd: (result, record) => (autoplay || watch ? quit() : finish(mode && !isPlain(mode) ? { ...result, mode } : result, record)),
         onPauseRequest: pause,
         onFail: fail,
