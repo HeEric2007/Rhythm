@@ -35,7 +35,7 @@
 .card[aria-disabled] .card-icon { opacity: 0.4; filter: grayscale(0.5); }
 .card[aria-disabled] .card-name { color: var(--muted); }
 .card-lock { color: var(--muted); font-weight: 450; }
-.card-lock::before { content: ''; display: inline-block; width: 0.7em; height: 0.6em; margin-right: 0.4em; border-radius: 1px; background: currentColor; box-shadow: inset 0 0 0 1px currentColor, 0 -0.32em 0 -0.16em currentColor; }
+.card-lock::before { content: ''; display: inline-block; width: 10px; height: 12px; margin-right: 5px; vertical-align: -1px; background: currentColor; clip-path: path(evenodd, 'M0 6a1 1 0 0 1 1-1h.5V3.5a3.5 3.5 0 0 1 7 0V5H9a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1zM3 5h4V3.5a2 2 0 0 0-4 0z'); }
 
 .themes .card { padding-inline: var(--s-8); }
 .theme-dots { display: flex; justify-content: center; gap: 3px; width: 100%; padding: 6px 10px; border-radius: 3px; background: var(--floor); }
