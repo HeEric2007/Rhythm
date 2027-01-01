@@ -15,7 +15,11 @@ difficulties, and puts you on a 3D stage with the song's artwork on the video wa
 
 | Paste a link | Pick a difficulty | Make it yours |
 | --- | --- | --- |
-| ![Home screen with a field for a YouTube link](docs/images/home.jpg) | ![Song screen with four difficulties](docs/images/song.jpg) | ![Color themes in the settings](docs/images/colors.jpg) |
+| ![Home screen with a field for a YouTube link](docs/images/home.jpg) | ![Song screen with four difficulties](docs/images/song.jpg) | ![Note shapes in the settings, with a live stage](docs/images/look.jpg) |
+
+| Neon city, diamonds and fireworks | Space, arrows and ripples |
+| --- | --- |
+| ![The stage in a neon city at sunset](docs/images/city.jpg) | ![The stage above a planet](docs/images/space.jpg) |
 
 ## Install
 
@@ -85,9 +89,37 @@ top right shows the rank your score has reached so far.
 | --- | --- | --- | --- | --- |
 | Within | 38 ms | 68 ms | 105 ms | 140 ms |
 
-Settings, then Look, changes how the stage looks: themes and the color of every part, the shape of the notes
-or a picture of your own, hit effects, the background, and the size and angle of it all. "Share" turns your
-look into a short code that a friend can paste. Settings, then Sound, has the hit sounds.
+### More ways to play
+
+On the song screen:
+
+- **Mods:** Hidden, Sudden, Mirror, Random lanes, No long notes and Sudden death. The song itself can run from 0.5x
+  to 1.5x and keeps its pitch.
+- **Practice:** pick a part of the song, slow it down, and it repeats until you have it.
+- **Change the chart:** more or fewer notes, long notes and chords.
+- **Watch best run:** see your best play again, key for key.
+
+While you play, a small number shows how far you are ahead of your best run, and a long combo lights up the stage.
+A health bar can be switched on in Settings, then Play. Runs made easier never replace your best score.
+
+### Reasons to come back
+
+- **Levels and achievements:** the "Level" button on the home screen opens your totals, grades and accuracy over time.
+- **Things to earn:** three themes, two note shapes and two hit effects. Everything else is free from the start.
+- **Daily challenge:** one of your songs with a surprise mod, new every day.
+- **Playlists:** mark favorites, sort songs into playlists and play them back to back.
+
+### Make it yours
+
+Settings, then Look, has colors and themes, note shapes (or a picture of your own), hit effects, backgrounds, and
+the size and angle of the stage. Settings, then Sound, has the hit sounds, and takes one of your own.
+
+### Share
+
+- **Your look:** Settings, Look, Share turns it into a short code that a friend can paste.
+- **A score:** "Share" on the results makes a picture of it.
+- **A chart:** "Share chart" on the song screen saves a small file. It never contains the music: whoever opens it gets the song
+  from the same link, or picks their own audio file.
 
 **If hits feel off**, especially with Bluetooth headphones, open Settings, then "Measure it for me",
 and tap along to 20 clicks.
