@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AnalyseReply } from '../../src/analysis/worker.ts';
-import { analyseInWorker } from '../../src/analysis/client.ts';
+import { analyseInWorker, followInWorker } from '../../src/analysis/client.ts';
+import { song } from './sung.ts';
 import { SR, track } from './synth.ts';
 
 /** Runs the real worker module behind a minimal stand-in for the browser's Worker. */
@@ -41,6 +42,18 @@ test('returns a beatmap with progress and stops the worker', async () => {
   const map = await analyseInWorker(track({ bpm: 120, offset: 0.2, seconds: 12 }), SR, progress);
   expect(map.bpm).toBe(120);
   expect(progress).toHaveBeenLastCalledWith('charting', 1);
+  expect(FakeWorker.live).toBe(0);
+});
+
+test('makes the charts for one part of the music', async () => {
+  vi.stubGlobal('Worker', FakeWorker);
+  const { left, right } = song({ seconds: 16 });
+  const map = await analyseInWorker(left.slice(), SR);
+  const progress = vi.fn();
+  const { charts } = await followInWorker([left, right], map, 'vocals', progress);
+  expect(charts!.expert.notes.length).toBeGreaterThan(20);
+  const ratios = progress.mock.calls.map(([r]) => r as number);
+  expect(ratios.every((r, i) => r >= 0 && r <= 1 && r >= (ratios[i - 1] ?? 0))).toBe(true);
   expect(FakeWorker.live).toBe(0);
 });
 

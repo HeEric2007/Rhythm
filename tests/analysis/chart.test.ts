@@ -1,67 +1,10 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { analyse, BEATMAP_VERSION } from '../../src/analysis/index.ts';
 import { renderDemo } from '../../src/audio/demo.ts';
-import { DIFFICULTIES, type Beatmap, type Note } from '../../src/types.ts';
+import { DIFFICULTIES, type Beatmap } from '../../src/types.ts';
+import { checkCharts, rowsOf } from './rules.ts';
 import { SR, click, noise, track } from './synth.ts';
 import { createRng } from '../../src/analysis/util.ts';
-
-const MIN_GAP = { easy: 300, normal: 165, hard: 88, expert: 62 };
-
-function rowsOf(notes: Note[]): Note[][] {
-  const rows: Note[][] = [];
-  for (const n of notes) {
-    const last = rows[rows.length - 1];
-    if (last && last[0].t === n.t) last.push(n);
-    else rows.push([n]);
-  }
-  return rows;
-}
-
-function checkInvariants(map: Beatmap): void {
-  const count = DIFFICULTIES.map((d) => map.charts[d].notes.length);
-  const stars = DIFFICULTIES.map((d) => map.charts[d].stars);
-  for (let i = 1; i < 4; i++) {
-    expect(count[i]).toBeGreaterThanOrEqual(count[i - 1]);
-    expect(stars[i]).toBeGreaterThan(stars[i - 1]);
-  }
-
-  for (const d of DIFFICULTIES) {
-    const { notes, difficulty } = map.charts[d];
-    expect(difficulty).toBe(d);
-    const free = [-1e9, -1e9, -1e9, -1e9];
-    notes.forEach((n, i) => {
-      expect(Number.isFinite(n.t) && Number.isFinite(n.d)).toBe(true);
-      expect(n.t).toBeGreaterThanOrEqual(0);
-      expect(n.t + n.d).toBeLessThanOrEqual(map.durationMs + 1);
-      if (i > 0) expect(n.t > notes[i - 1].t || (n.t === notes[i - 1].t && n.lane > notes[i - 1].lane)).toBe(true);
-      expect(n.t).toBeGreaterThanOrEqual(free[n.lane]);
-      free[n.lane] = n.t + (n.d > 0 ? n.d + 79.9 : 1);
-    });
-
-    const rows = rowsOf(notes);
-    for (let i = 1; i < rows.length; i++) expect(rows[i][0].t - rows[i - 1][0].t).toBeGreaterThanOrEqual(MIN_GAP[d] - 1);
-    const most = Math.max(...rows.map((r) => r.length));
-    expect(most).toBeLessThanOrEqual(d === 'easy' || d === 'normal' ? 2 : 3);
-
-    const holds = notes.filter((n) => n.d > 0);
-    expect(holds.length).toBeLessThanOrEqual(0.2 * notes.length);
-    for (const h of holds) expect(h.d).toBeGreaterThan(200);
-    if (d === 'easy' || d === 'normal') {
-      for (const h of holds) expect(notes.filter((n) => n.t > h.t + 1 && n.t < h.t + h.d - 1)).toHaveLength(0);
-    }
-    // Rows an easier chart plays are part of every harder one.
-    const harder = map.charts[DIFFICULTIES[Math.min(3, DIFFICULTIES.indexOf(d) + 1)]];
-    const times = new Set(harder.notes.map((n) => n.t));
-    expect(notes.every((n) => times.has(n.t))).toBe(true);
-    if (notes.length >= 60) {
-      for (let lane = 0; lane < 4; lane++) {
-        const share = notes.filter((n) => n.lane === lane).length / notes.length;
-        expect(share).toBeGreaterThan(0.18);
-        expect(share).toBeLessThan(0.32);
-      }
-    }
-  }
-}
 
 describe('synthetic tracks', () => {
   test.each([
@@ -70,7 +13,7 @@ describe('synthetic tracks', () => {
     ['triplets', { bpm: 110, offset: 0.7, seconds: 60, triplets: true }],
     ['slow and sparse', { bpm: 82, offset: 1.3, seconds: 40 }],
   ])('%s', (_name, options) => {
-    checkInvariants(analyse(track(options), SR));
+    checkCharts(analyse(track(options), SR));
   });
 
   test('notes sit on the played sixteenths', () => {
@@ -187,7 +130,7 @@ describe('demo song', () => {
   });
 
   test('charts are valid and reach the intended density', () => {
-    checkInvariants(map);
+    checkCharts(map);
     const { easy, normal, hard, expert } = map.charts;
     expect(Math.abs(easy.nps - 2.3)).toBeLessThan(0.5);
     expect(Math.abs(normal.nps - 4.6)).toBeLessThan(0.7);
@@ -246,7 +189,7 @@ describe('unusual input', () => {
       const map = analyse(x, SR);
       expect(map.charts.easy.notes.length).toBeGreaterThan(0);
       expect(map.beats.length).toBeGreaterThan(1);
-      checkInvariants(map);
+      checkCharts(map);
     }
   });
 
@@ -254,7 +197,7 @@ describe('unusual input', () => {
     const x = track({ bpm: 120, offset: 0.3, seconds: 20 });
     for (let i = 1000; i < x.length; i += 5000) x[i] = i % 2 ? NaN : Infinity;
     const map = analyse(x, SR);
-    checkInvariants(map);
+    checkCharts(map);
     expect(map.energy.every(Number.isFinite)).toBe(true);
   });
 });

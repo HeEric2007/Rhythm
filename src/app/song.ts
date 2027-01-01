@@ -1,10 +1,13 @@
-import { analyseInWorker } from '../analysis/client.ts';
+import { analyseInWorker, followInWorker } from '../analysis/client.ts';
+import { FOLLOW_VERSION } from '../analysis/follow.ts';
 import { BEATMAP_VERSION } from '../analysis/index.ts';
 import { AudioEngine } from '../audio/engine.ts';
 import { loadFile, loadYouTube } from '../audio/source.ts';
-import { getTrack, saveTrack, touchTrack } from '../store/library.ts';
+import { getFile, putFile } from '../store/files.ts';
+import { getTrack, saveTrack, touchTrack, updateBeatmap } from '../store/library.ts';
 import { baseId, isShared } from '../store/track-id.ts';
-import type { Beatmap, TrackMeta } from '../types.ts';
+import { getTune, setTune } from '../store/tunes.ts';
+import type { Beatmap, Follow, TrackMeta } from '../types.ts';
 
 export const engine = new AudioEngine();
 
@@ -26,6 +29,44 @@ export type LoadStep = (typeof LOAD_STEPS)[number];
 export const DEMO_META: TrackMeta = { id: 'demo', title: 'First Light', artist: 'Rhythm', durationMs: 0, art: null };
 
 export async function loadSong(source: Source, onProgress: LoadProgress, signal: AbortSignal): Promise<Song> {
+  const song = await findSong(source, onProgress, signal);
+  const follow = getTune(song.meta.id)?.follow;
+  if (!follow || hasFollowed(song, follow)) return song;
+  // The player chose this chart before, but it is not there any more: the song was analysed anew, for example.
+  try {
+    if (await followSong(song, follow, (ratio) => onProgress('chart', ratio), signal)) return song;
+  } catch (err) {
+    signal.throwIfAborted();
+    console.warn('The chosen chart could not be made', err);
+  }
+  setTune(song.meta.id, { ...getTune(song.meta.id)!, follow: undefined });
+  return { ...song, notice: `The chart that follows the ${follow} could not be made again, so the notes follow everything.` };
+}
+
+/** Whether the charts for a part of the music were made, even if it turned out that there is nothing to follow. */
+export function hasFollowed({ meta, beatmap }: Song, follow: Follow): boolean {
+  const made = beatmap.follow?.[follow];
+  // Those in a shared chart are as their sender played them.
+  return !!made && (made.version === FOLLOW_VERSION || (isShared(meta.id) && !!made.charts));
+}
+
+/** Makes the charts that follow one part of the music and keeps them with the song. False = there is nothing like it in the song. */
+export async function followSong({ meta, buffer, beatmap }: Song, follow: Follow, onProgress: (ratio: number) => void, signal: AbortSignal): Promise<boolean> {
+  onProgress(0);
+  const channels = await engine.toAnalysisStereo(buffer);
+  signal.throwIfAborted();
+  const made = await followInWorker(channels, beatmap, follow, onProgress, signal);
+  // In place: the screens that show this song hold on to its beatmap.
+  beatmap.follow = { ...beatmap.follow, [follow]: made };
+  if (meta.id === 'demo') void putFile(DEMO_FOLLOW, beatmap.follow);
+  else void updateBeatmap(meta.id, beatmap);
+  return !!made.charts;
+}
+
+/** The demo song is never saved, so the charts that were made for it are put away by themselves. */
+const DEMO_FOLLOW = 'follow:demo';
+
+async function findSong(source: Source, onProgress: LoadProgress, signal: AbortSignal): Promise<Song> {
   onProgress('find', null);
   if (source.kind === 'demo') return loadDemo(onProgress, signal);
 
@@ -93,7 +134,8 @@ function loadDemo(onProgress: LoadProgress, signal: AbortSignal): Promise<Song> 
 }
 
 async function renderDemoSong(): Promise<Song> {
-  const [{ left, right, sampleRate }, beatmap] = await Promise.all([renderInWorker(), demoBeatmap()]);
+  const [{ left, right, sampleRate }, beatmap, follow] = await Promise.all([renderInWorker(), demoBeatmap(), getFile(DEMO_FOLLOW)]);
+  beatmap.follow ??= (follow as Beatmap['follow'] | null) ?? undefined;
   const buffer = new AudioBuffer({ length: left.length, numberOfChannels: 2, sampleRate });
   buffer.copyToChannel(left, 0);
   buffer.copyToChannel(right, 1);

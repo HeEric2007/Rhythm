@@ -18,10 +18,10 @@ export const HOLDS: Record<DifficultyId, Holds> = {
 };
 
 /** Hold length per row in ms, 0 for taps. Only sounds that keep ringing are held, for as long as they ring. */
-export function holdLengths(items: Candidate[], sizes: number[], grid: BeatGrid, difficulty: DifficultyId): Float64Array {
+export function holdLengths(items: Candidate[], sizes: number[], grid: BeatGrid, difficulty: DifficultyId, held = 1): Float64Array {
   const tune = HOLDS[difficulty];
   const out = new Float64Array(items.length);
-  const budget = Math.floor(sizes.reduce((a, b) => a + b, 0) * tune.share);
+  const budget = Math.floor(sizes.reduce((a, b) => a + b, 0) * tune.share * held);
   const fine = tune.least >= 1 ? 2 : 4;
   const { beats } = grid;
 

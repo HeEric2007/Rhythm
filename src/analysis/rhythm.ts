@@ -23,6 +23,16 @@ export const RHYTHM: Record<DifficultyId, Rhythm> = {
   expert: { rate: 10, minGap: 62, floor: 0.19, weight: [1.3, 1.2, 1.1, 0.8, 0.9], run: 33, runGap: 0.3 },
 };
 
+/** What is different when the notes follow one part of the music only. */
+export interface Style {
+  /** How many times more notes than usual may be held. */
+  held: number;
+  /** Least weight of a sound between two eighths. Zero leaves it to the difficulty. */
+  between: number;
+}
+
+export const AS_MADE: Readonly<Style> = Object.freeze({ held: 1, between: 0 });
+
 /** Share of the full density a calm passage gets; the best charts are about 1.6 times busier at their peak. */
 const CALM = 0.42;
 
@@ -42,9 +52,10 @@ export function weightOf(slot: number, w: Rhythm['weight']): number {
  * phrase. Whatever density is left goes to single strong sounds outside of the pattern.
  */
 export function selectRows(
-  measures: Measure[], phrases: Phrase[], pool: Candidate[][], difficulty: DifficultyId,
+  measures: Measure[], phrases: Phrase[], pool: Candidate[][], difficulty: DifficultyId, { between }: Style = AS_MADE,
 ): Candidate[][] {
-  const tune = RHYTHM[difficulty];
+  const made = RHYTHM[difficulty], { weight } = made;
+  const tune: Rhythm = { ...made, weight: [weight[0], weight[1], Math.max(between, weight[2]), Math.max(between, weight[3]), Math.max(between, weight[4])] };
   const picked: Candidate[][] = measures.map(() => []);
   const patterns: Set<number>[] = [];
 
@@ -110,7 +121,7 @@ export function selectRows(
     }
     for (const c of items) if (chosen.has(c)) picked[c.measure].push(c);
   }
-  return thin(picked, measures, difficulty);
+  return thin(picked, measures, tune);
 }
 
 const LEAST_COLUMN = 0.1;
@@ -118,8 +129,7 @@ const LEAST_COLUMN = 0.1;
 const LEAST_ACCENT = 0.3;
 
 /** Enforces the least gap and lets the hands breathe after a long run, always dropping the lesser sound. */
-function thin(picked: Candidate[][], measures: Measure[], difficulty: DifficultyId): Candidate[][] {
-  const tune = RHYTHM[difficulty];
+function thin(picked: Candidate[][], measures: Measure[], tune: Rhythm): Candidate[][] {
   const value = (c: Candidate) => Math.min(1.2, c.strength) ** 0.5 * weightOf(c.slot, tune.weight);
   const gap = tune.minGap / 1000 - 0.0005;
   let rows: Candidate[] = [];

@@ -1,5 +1,5 @@
 import { tuneChart } from '../analysis/tune.ts';
-import { MODS } from '../types.ts';
+import { FOLLOWS, MODS } from '../types.ts';
 import type { Beatmap, Chart, ChartTune, DifficultyId, ModId, PlayMode } from '../types.ts';
 import { applyMods } from './mods.ts';
 
@@ -39,7 +39,8 @@ export function whyNotBest(mode?: PlayMode): string | null {
 export function modeLabels(mode: PlayMode): string[] {
   const labels = mode.mods.map((id) => MOD_INFO[id].name);
   if (mode.rate !== 1) labels.push(`${Number(mode.rate.toFixed(2))}x song`);
-  if (mode.tune) labels.push('Changed chart');
+  if (mode.tune?.follow) labels.push(mode.tune.follow === 'vocals' ? 'Vocals chart' : 'Drums chart');
+  if (mode.tune && (mode.tune.notes || mode.tune.holds || mode.tune.chords)) labels.push('Changed chart');
   return labels;
 }
 
@@ -50,8 +51,10 @@ export function sanitizeTune(raw: unknown): ChartTune | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const step = (v: unknown): number => Math.round(clamp(v, -2, 2, 0));
-  const tune = { notes: step(r.notes), holds: step(r.holds), chords: step(r.chords) };
-  return tune.notes || tune.holds || tune.chords ? tune : null;
+  const tune: ChartTune = { notes: step(r.notes), holds: step(r.holds), chords: step(r.chords) };
+  const follow = FOLLOWS.find((f) => f === r.follow);
+  if (follow) tune.follow = follow;
+  return follow || tune.notes || tune.holds || tune.chords ? tune : null;
 }
 
 /** For modes from storage or from other people. */

@@ -47,5 +47,37 @@ repeats on one lane for beginners, holds only on sounds that last.
 stretches of four bars. More notes come from the next harder chart of the same song, then from its beats, then from
 doubling the strongest hits. Lanes stay as they were made unless that would break one of the rules above.
 
+### Charts that follow the vocals or the drums
+
+The same dialog can make four more charts that follow one part of the music (`follow.ts`). They are made in the worker
+when the player asks for them, kept with the song, and go through steps 1 to 7 like the normal ones, which they never
+change. Nothing is learned or downloaded; it is all signal processing:
+
+- **Vocals** (`voice.ts`): a lead voice is mixed to the middle, so what is as loud on the sides is taken out. One line of
+  pitch between 98 and 1050 Hz is followed through the rest, and the loudness, the pitch and the vowel of its harmonics
+  say where syllables begin and how long they last. Only notes whose pitch sways like a throat count; the ones of a
+  keyboard or a programmed bass are perfectly steady.
+- **Drums** (`drums.ts`): a hit is a line across all frequencies and a tone is a line along time, so two medians tell them
+  apart. What is left has to sound like a kick, a tom, a snare or a hi-hat, and consonants right before a vowel go.
+- **Where the part rests** for eight beats or more, the beats and the strongest eighths of the whole music fill in, with
+  two beats of room on each side. Shorter rests stay empty.
+
+Measured on expert charts of 36 made-up songs that were not used for tuning, with syllables mostly off the beat. A note
+counts as right within 50 ms of a syllable or 30 ms of a hit:
+
+| Song | Vocals: right / found | Drums: right / found |
+| --- | --- | --- |
+| Vowel tones in a band | 100% / 97% | 87% / 96% |
+| The same, quiet voice | 96% / 98% | 89% / 100% |
+| The same, with a synth lead in the middle | 68% / 97% | 87% / 97% |
+| Speech voices of a Mac, moved to notes | 90% / 90% | 95% / 91% |
+| Those in mono | 88% / 93% | 94% / 92% |
+| Those without hi-hats | 90% / 92% | 97% / 99% |
+
+These songs are simpler than real recordings, which have not been measured: echo, harmonies and a dense mix will cost
+some of it. What it can't do at all is tell a voice from a violin, a saxophone or a bent guitar in the middle, take two singers apart, or
+follow rap, whispers and screams well, since they have no steady line of pitch. A voice that is tuned until it stands
+still can be taken for a synth.
+
 Charts are deliberately a little lighter than ranked maps of the same name, since those are made for people
 who already play every day.

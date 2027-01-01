@@ -174,6 +174,21 @@ export async function getTrack(id: string): Promise<SavedTrack | null> {
   return { meta: entry.meta, blob: new Blob([data.bytes], { type: data.type }), beatmap: data.beatmap };
 }
 
+/** Puts a beatmap with more in it in the place of the one that is stored. Songs that are not in the library stay out. */
+export async function updateBeatmap(id: string, beatmap: Beatmap): Promise<void> {
+  const kept = memory.get(id);
+  if (kept) kept.track.beatmap = beatmap;
+  await quietly(
+    transact('readwrite', (_, data) => {
+      const request = data.get(id) as IDBRequest<DataRow | undefined>;
+      request.onsuccess = () => {
+        if (request.result) data.put({ ...request.result, beatmap });
+      };
+    }),
+    undefined,
+  );
+}
+
 /** Most recently played first. */
 export async function listTracks(): Promise<LibraryEntry[]> {
   const rows = (await readEntries()).filter((r) => !memory.has(r.id));

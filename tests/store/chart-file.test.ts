@@ -65,6 +65,40 @@ describe('a chart of a shared song', () => {
   });
 });
 
+describe('a chart that follows the vocals', () => {
+  const tune = { notes: 0, holds: 1, chords: 0, follow: 'vocals' as const };
+  const vocals = { ...beatmap.charts, expert: beatmap.charts.hard };
+  const sung: SharedChart = { meta, beatmap: { ...beatmap, follow: { vocals: { version: 1, charts: vocals } } }, tune };
+
+  it('comes with its notes', async () => {
+    const back = await readChartFile(await makeChartFile(sung));
+    expect(back.tune).toEqual(tune);
+    expect(back.beatmap.charts.expert.notes).toEqual(beatmap.charts.expert.notes);
+    expect(back.beatmap.follow?.vocals?.charts?.expert.notes).toEqual(vocals.expert.notes);
+    expect(variantId(back)).toBe(variantId(sung));
+    expect(variantId(back)).not.toBe(variantId({ ...sung, tune: { notes: 0, holds: 1, chords: 0 } }));
+  });
+
+  it('is only sent along when it is the one that is played', async () => {
+    expect(Object.keys(await plain({ ...sung, tune: null }))).not.toContain('followed');
+    expect(Object.keys(await plain(sung))).toContain('followed');
+  });
+
+  it('is checked like the others', async () => {
+    const raw = await plain(sung);
+    raw.followed.hard[0][1] = 7;
+    expect(() => parseChart(JSON.stringify(raw))).toThrow(/damaged/);
+    raw.followed = { easy: [], normal: [], hard: [], expert: [] };
+    expect(() => parseChart(JSON.stringify(raw))).toThrow(/damaged/);
+    delete raw.followed;
+    expect(parseChart(JSON.stringify(raw)).tune).toEqual({ notes: 0, holds: 1, chords: 0 });
+  });
+
+  it('leaves the ids of charts from version 1.1.0 as they were', () => {
+    expect([variantId(shared), variantId({ ...shared, tune: { notes: 1, holds: 0, chords: -2 } })]).toEqual(['yt:aqz-KE-bpKQ#fc0a763e', 'yt:aqz-KE-bpKQ#81c583a3']);
+  });
+});
+
 describe('a file that is not right', () => {
   const nope = /not a Rhythm chart file/;
   it('is told apart from other files', async () => {

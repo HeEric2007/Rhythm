@@ -260,6 +260,24 @@ async function wholeSong(): Promise<void> {
     await page.screenshot({ path: `${OUT}profile.png` });
     await page.goto(BASE);
   });
+  await step('the notes can follow the drums, and the song remembers it', async () => {
+    await page.locator('.track', { hasText: 'Test Song' }).click();
+    await page.getByRole('button', { name: 'Change the chart' }).click();
+    await page.getByRole('radio', { name: 'Vocals' }).check();
+    await page.getByText('There is no clear voice').waitFor({ timeout: 20000 });
+    assert(await page.getByRole('radio', { name: 'Everything' }).isChecked());
+    await page.getByRole('radio', { name: 'Drums' }).check();
+    await page.getByText('The notes follow the kick').waitFor({ timeout: 20000 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${OUT}tune-drums.png` });
+    await page.getByRole('button', { name: 'Done' }).click();
+    const notes = await page.locator('.diff-info').allTextContents();
+    await page.goto(BASE);
+    await page.locator('.track', { hasText: 'Test Song' }).click();
+    await page.getByText('Notes follow the drums').waitFor();
+    assert.deepEqual(await page.locator('.diff-info').allTextContents(), notes);
+    await page.goto(BASE);
+  });
   await step('a shared chart becomes a song of its own', async () => {
     await page.locator('.track', { hasText: 'Test Song' }).click();
     await page.getByRole('button', { name: 'Change the chart' }).click();
@@ -272,7 +290,7 @@ async function wholeSong(): Promise<void> {
     await page.goto(BASE);
     await page.locator('input[type=file]').setInputFiles(file);
     await page.getByText('Shared chart, with scores of its own.').waitFor();
-    await page.getByText('Fewer notes').waitFor();
+    await page.getByText('Notes follow the drums, fewer notes').waitFor();
     assert.equal(await page.getByText('Not played').count(), 4);
     await page.goto(BASE);
     await page.locator('.track').nth(1).waitFor();

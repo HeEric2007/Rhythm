@@ -130,25 +130,13 @@ export class AudioEngine {
 
   /** Mono at 22050 Hz; sample 0 is song time 0. */
   async toAnalysisMono(buffer: AudioBuffer): Promise<Float32Array<ArrayBuffer>> {
-    let input = buffer;
-    if (buffer.sampleRate > ANALYSIS_RATE * 1.01) {
-      // Buffer sources resample without an anti-alias filter, so filter first.
-      const pre = new OfflineAudioContext(1, buffer.length, buffer.sampleRate);
-      let node: AudioNode = source(pre, buffer);
-      for (const q of [0.54, 1.31]) {
-        const lp = pre.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = ANALYSIS_RATE * 0.43;
-        lp.Q.value = 20 * Math.log10(q);
-        node = node.connect(lp);
-      }
-      node.connect(pre.destination);
-      input = await pre.startRendering();
-    }
-    const length = Math.max(1, Math.ceil(buffer.duration * ANALYSIS_RATE));
-    const off = new OfflineAudioContext(1, length, ANALYSIS_RATE);
-    source(off, input).connect(off.destination);
-    return (await off.startRendering()).getChannelData(0);
+    return (await toAnalysisRate(buffer, 1)).getChannelData(0);
+  }
+
+  /** The same with left and right apart. */
+  async toAnalysisStereo(buffer: AudioBuffer): Promise<[Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>]> {
+    const both = await toAnalysisRate(buffer, 2);
+    return [both.getChannelData(0), both.getChannelData(1)];
   }
 
   /** `music` is the song itself, or a copy made for (about) the speed it is played at. */
@@ -366,4 +354,26 @@ function source(ctx: BaseAudioContext, buffer: AudioBuffer): AudioBufferSourceNo
   src.buffer = buffer;
   src.start();
   return src;
+}
+
+async function toAnalysisRate(buffer: AudioBuffer, channels: 1 | 2): Promise<AudioBuffer> {
+  let input = buffer;
+  if (buffer.sampleRate > ANALYSIS_RATE * 1.01) {
+    // Buffer sources resample without an anti-alias filter, so filter first.
+    const pre = new OfflineAudioContext(channels, buffer.length, buffer.sampleRate);
+    let node: AudioNode = source(pre, buffer);
+    for (const q of [0.54, 1.31]) {
+      const lp = pre.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = ANALYSIS_RATE * 0.43;
+      lp.Q.value = 20 * Math.log10(q);
+      node = node.connect(lp);
+    }
+    node.connect(pre.destination);
+    input = await pre.startRendering();
+  }
+  const length = Math.max(1, Math.ceil(buffer.duration * ANALYSIS_RATE));
+  const off = new OfflineAudioContext(channels, length, ANALYSIS_RATE);
+  source(off, input).connect(off.destination);
+  return off.startRendering();
 }

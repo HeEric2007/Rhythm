@@ -98,7 +98,7 @@ On the song screen:
 - **Mods:** Hidden, Sudden, Mirror, Random lanes, No long notes and Sudden death. The song itself can run from 0.5x
   to 1.5x and keeps its pitch.
 - **Practice:** pick a part of the song, slow it down, and it repeats until you have it.
-- **Change the chart:** more or fewer notes, long notes and chords.
+- **Change the chart:** let the notes follow the vocals or the drums, and have more or fewer notes, long notes and chords.
 - **Watch best run:** see your best play again, key for key.
 
 While you play, a small number shows how far you are ahead of your best run, and a long combo lights up the stage.

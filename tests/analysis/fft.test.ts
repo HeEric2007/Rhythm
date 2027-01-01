@@ -19,6 +19,16 @@ test('matches a direct Fourier transform', () => {
   }
 });
 
+test('can be undone', () => {
+  for (const n of [4, 8, 64, 1024]) {
+    const rng = createRng(n), fft = new RealFFT(n);
+    const x = Float32Array.from({ length: n }, () => rng() * 2 - 1), y = x.slice();
+    fft.forward(y);
+    fft.inverse(y);
+    for (let i = 0; i < n; i++) expect(Math.abs(y[i] - x[i])).toBeLessThan(1e-5);
+  }
+});
+
 test('rejects sizes that are not a power of two', () => {
   expect(() => new RealFFT(1000)).toThrow();
 });

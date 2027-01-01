@@ -41,6 +41,8 @@ export interface Beatmap {
   previewAt: number;
   durationMs: number;
   charts: Record<DifficultyId, Chart>;
+  /** Extra charts, if the player asked for any. */
+  follow?: Partial<Record<Follow, FollowedCharts>>;
 }
 
 export type AnalysisStage = 'listening' | 'tempo' | 'charting';
@@ -83,6 +85,20 @@ export interface ChartTune {
   notes: number;
   holds: number;
   chords: number;
+  /** What the notes follow; missing = everything in the song. */
+  follow?: Follow;
+}
+
+/** One part of the music that a chart can be made for. */
+export const FOLLOWS = ['vocals', 'drums'] as const;
+export type Follow = (typeof FOLLOWS)[number];
+
+/** Charts for one part of the song, made when the player asks for them. */
+export interface FollowedCharts {
+  /** Bump FOLLOW_VERSION when they are made in another way. */
+  version: number;
+  /** null = there is nothing like it in this song. */
+  charts: Record<DifficultyId, Chart> | null;
 }
 
 /** Everything that makes a run different from simply playing the chart. */

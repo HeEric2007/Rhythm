@@ -1,4 +1,5 @@
 import { starRating } from '../analysis/stars.ts';
+import { followed } from '../analysis/tune.ts';
 import { sanitizeTune } from '../game/mode.ts';
 import { DIFFICULTIES, LANES } from '../types.ts';
 import type { Beatmap, Chart, ChartTune, DifficultyId, Lane, Note, TrackMeta } from '../types.ts';
@@ -36,21 +37,27 @@ export interface SharedChart {
 const round2 = (x: number): number => Math.round(x * 100) / 100;
 
 const notesOf = ({ notes }: Chart): number[][] => notes.map(({ t, lane, d }) => [round2(t), lane, round2(d)]);
+const allNotes = (charts: Beatmap['charts']) => DIFFICULTIES.map((d) => notesOf(charts[d]));
+const byDifficulty = (charts: Beatmap['charts']) => Object.fromEntries(DIFFICULTIES.map((d) => [d, notesOf(charts[d])]));
 
 function pack({ meta, beatmap: map, tune }: SharedChart): string {
+  const extra = tune?.follow && followed(map, tune);
   return JSON.stringify({
     rhythm: 'chart',
     format: FORMAT,
     song: { id: baseId(meta.id), title: meta.title, artist: meta.artist, durationMs: round2(map.durationMs) },
     tune,
     map: { bpm: map.bpm, beats: map.beats.map(round2), downbeat: map.downbeat, steady: map.steady, energy: map.energy.map((e) => Math.round(e * 1000) / 1000), previewAt: map.previewAt },
-    charts: Object.fromEntries(DIFFICULTIES.map((d) => [d, notesOf(map.charts[d])])),
+    charts: byDifficulty(map.charts),
+    // Older versions of the game do not look for these, and play the normal charts.
+    ...(extra && { followed: byDifficulty(extra) }),
   });
 }
 
 /** Tells this chart and the changes to it apart from every other chart of the same song. */
 export function variantId({ meta, beatmap, tune }: SharedChart): string {
-  const text = JSON.stringify([DIFFICULTIES.map((d) => notesOf(beatmap.charts[d])), tune && [tune.notes, tune.holds, tune.chords]]);
+  const extra = tune?.follow && followed(beatmap, tune);
+  const text = JSON.stringify([allNotes(beatmap.charts), tune && [tune.notes, tune.holds, tune.chords, ...(extra ? [tune.follow, allNotes(extra)] : [])]]);
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
   return `${baseId(meta.id)}#${(hash >>> 0).toString(16).padStart(8, '0')}`;
@@ -153,11 +160,27 @@ export function parseChart(text: string): SharedChart {
   if (!Array.isArray(energy) || energy.length < 2 || energy.length > 1000 || !energy.every((e) => isNumber(e, 0, 1))) throw broken('the loudness of the song is missing');
   if (!isNumber(previewAt, 0, durationMs)) throw broken('the preview is outside of the song');
 
-  const all = object(raw.charts);
+  const charts = parseCharts(object(raw.charts), durationMs + SLACK_MS);
+
+  const beatmap: Beatmap = { version: 0, bpm, beats: [...(beats as number[])], downbeat, steady: map.steady === true, energy: [...(energy as number[])], previewAt, durationMs, charts };
+  let tune = sanitizeTune(raw.tune);
+  if (tune?.follow) {
+    if (raw.followed) beatmap.follow = { [tune.follow]: { version: 0, charts: parseCharts(object(raw.followed), durationMs + SLACK_MS) } };
+    else tune = sanitizeTune({ ...tune, follow: null });
+  }
+
+  return {
+    meta: { id: song.id, title: line(song.title) || 'Untitled', artist: line(song.artist), durationMs, art: null },
+    beatmap,
+    tune,
+  };
+}
+
+function parseCharts(all: Raw, end: number): Beatmap['charts'] {
   const charts = {} as Beatmap['charts'];
   let floor = 0;
   for (const difficulty of DIFFICULTIES) {
-    const notes = parseNotes(all[difficulty], durationMs + SLACK_MS);
+    const notes = parseNotes(all[difficulty], end);
     const seconds = notes.length ? (notes[notes.length - 1].t - notes[0].t) / 1000 : 0;
     // As the generator does it: a harder chart never gets fewer stars.
     const stars = Math.max(round2(starRating(notes)), round2(floor + 0.1));
@@ -165,12 +188,7 @@ export function parseChart(text: string): SharedChart {
     floor = stars;
   }
   if (!charts.expert.notes.length) throw broken('it has no notes');
-
-  return {
-    meta: { id: song.id, title: line(song.title) || 'Untitled', artist: line(song.artist), durationMs, art: null },
-    beatmap: { version: 0, bpm, beats: [...(beats as number[])], downbeat, steady: map.steady === true, energy: [...(energy as number[])], previewAt, durationMs, charts },
-    tune: sanitizeTune(raw.tune),
-  };
+  return charts;
 }
 
 function parseNotes(raw: unknown, end: number): Note[] {

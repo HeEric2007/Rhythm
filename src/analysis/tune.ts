@@ -41,21 +41,26 @@ const WINDOW_BEATS = 16;
 /** Below this loudness there is nothing to play along to. */
 const SILENCE = 0.06;
 
+/** The charts that `tune` starts from, or null when the song has none of that kind (yet). */
+export const followed = (song: Beatmap, tune: ChartTune): Beatmap['charts'] | null =>
+  (tune.follow ? song.follow?.[tune.follow]?.charts : song.charts) ?? null;
+
 /**
  * Changes the amounts in a chart without making anything up: fewer notes leaves out what the music leans on least,
  * more notes come from the harder charts of the same song and then from its beats. Lanes stay as they were made,
  * except where that would break the rules the generator follows.
  */
-export function tuneChart(beatmap: Beatmap, difficulty: DifficultyId, tune: ChartTune): Chart {
+export function tuneChart(song: Beatmap, difficulty: DifficultyId, tune: ChartTune): Chart {
+  const beatmap = tune.follow ? { ...song, charts: followed(song, tune) ?? song.charts } : song;
   const made = beatmap.charts[difficulty];
   if ((!tune.notes && !tune.holds && !tune.chords) || !made.notes.length) return made;
-  const song = new SongGrid(beatmap, difficulty);
+  const grid = new SongGrid(beatmap, difficulty);
 
-  let rows = song.rowsOf(made);
+  let rows = grid.rowsOf(made);
   if (tune.notes < 0) rows = fewerRows(rows, KEEP[-tune.notes - 1]);
-  if (tune.notes > 0) rows = moreRows(rows, song, tune.notes);
-  if (tune.chords) tuneChords(rows, song, tune.chords);
-  tuneHolds(rows, song, tune.holds);
+  if (tune.notes > 0) rows = moreRows(rows, grid, tune.notes);
+  if (tune.chords) tuneChords(rows, grid, tune.chords);
+  tuneHolds(rows, grid, tune.holds);
 
   const notes = layOut(rows, difficulty);
   const span = notes.length > 1 ? (notes[notes.length - 1].t - notes[0].t) / 1000 : 0;
