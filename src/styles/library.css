@@ -52,3 +52,7 @@
   .results { padding-bottom: 0; }
 }
 .dialog-body > .row > .btn-quiet:first-child { margin-left: calc(var(--s-12) * -1); }
+
+/* ---------- Extras on the song screen ---------- */
+.song-option { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-8) var(--s-16); }
+.tune .map-head { display: none; }

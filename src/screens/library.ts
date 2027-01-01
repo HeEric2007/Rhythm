@@ -6,6 +6,7 @@ import { listTracks, removeTrack, type LibraryEntry } from '../store/library.ts'
 import { favorites, forgetSong, getOrder, keptSongs, playlist, playlists, setOrder, toggleFavorite, type SongOrder, type SongRef } from '../store/playlists.ts';
 import { bestFor } from '../store/scores.ts';
 import { matches, shuffled, sortSongs } from '../store/songlist.ts';
+import { tunedMode } from '../store/tunes.ts';
 import { DIFFICULTIES, type PlayResult } from '../types.ts';
 import { button, choice, openDialog } from '../ui/controls.ts';
 import { h, time } from '../ui/dom.ts';
@@ -39,7 +40,7 @@ export function libraryPanel(load: (source: Source, next?: (song: Song) => Scree
     showRows();
   });
   const playRows = (ids: string[]): void => {
-    if (ids.length) load({ kind: 'saved', id: ids[0] }, (song) => playScreen(song, lastDifficulty(), { queue: ids.slice(1) } satisfies Run));
+    if (ids.length) load({ kind: 'saved', id: ids[0] }, (song) => playScreen(song, lastDifficulty(), { mode: tunedMode(song.meta.id), queue: ids.slice(1) } satisfies Run));
   };
   const playable = (): string[] => rows().filter((r) => r.entry).map((r) => r.song.id);
   const playAll = button('Play all', () => playRows(playable()));

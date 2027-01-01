@@ -19,7 +19,7 @@ export const ACCENTS: Record<DifficultyId, Accents> = {
   expert: { extra: [1.25, 1.12, 0.42, 0.16], most: 3, room: 0.3, third: 0.5 },
 };
 
-const rank = (slot: number) => (slot === 0 ? 0 : slot % SLOTS === 0 ? 1 : slot % 6 === 0 ? 2 : 3);
+export const rank = (slot: number) => (slot === 0 ? 0 : slot % SLOTS === 0 ? 1 : slot % 6 === 0 ? 2 : 3);
 
 /**
  * Notes per row. Ranked charts say how many chords a phrase of this rhythm carries; the drums say where they go.

@@ -1,8 +1,10 @@
 import { go, type Screen } from '../app/nav.ts';
 import { engine, type Song } from '../app/song.ts';
+import { chartFor } from '../game/mode.ts';
 import { bestFor } from '../store/scores.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
-import { DIFFICULTIES, type DifficultyId } from '../types.ts';
+import { tunedMode } from '../store/tunes.ts';
+import { DIFFICULTIES, type Chart, type DifficultyId } from '../types.ts';
 import { chartMap } from '../ui/chartmap.ts';
 import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
@@ -11,6 +13,7 @@ import { homeScreen } from './home.ts';
 import { keepControls } from './keep.ts';
 import { playScreen } from './play.ts';
 import { openSettings, speedSlider } from './settings.ts';
+import { tuneControl } from './tune.ts';
 
 export const DIFFICULTY_NAME: Record<DifficultyId, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
 
@@ -30,8 +33,8 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
   let stopListening = (): void => {};
 
   const map = chartMap(beatmap.durationMs);
+  const chartOf = (id: DifficultyId): Chart => chartFor(beatmap, id, tunedMode(meta.id));
   const radios = DIFFICULTIES.map((id) => {
-    const chart = beatmap.charts[id];
     const best = bestFor(meta.id, id);
     const input = h('input', { type: 'radio', name: 'difficulty', value: id, checked: id === picked, onChange: () => pick(id) });
     return h(
@@ -39,19 +42,28 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
       { class: 'diff' },
       input,
       h('span', { class: 'diff-name' }, DIFFICULTY_NAME[id]),
-      h('span', { class: 'diff-stars num' }, `★ ${chart.stars.toFixed(1)}`),
-      h('span', { class: 'diff-info num' }, `${chart.notes.length} notes, ${chart.nps.toFixed(1)} per second`),
+      h('span', { class: 'diff-stars num' }),
+      h('span', { class: 'diff-info num' }),
       h('span', { class: 'diff-best num' }, best ? `${best.grade} ${percent(best.accuracy)}` : 'Not played'),
     );
   });
 
+  const showCharts = (): void => {
+    DIFFICULTIES.forEach((id, i) => {
+      const chart = chartOf(id);
+      radios[i].querySelector('.diff-stars')!.textContent = `★ ${chart.stars.toFixed(1)}`;
+      radios[i].querySelector('.diff-info')!.textContent = `${chart.notes.length} notes, ${chart.nps.toFixed(1)} per second`;
+    });
+    map.show(chartOf(picked));
+  };
+
   function pick(id: DifficultyId): void {
     picked = id;
     localStorage.setItem(LAST, id);
-    map.show(beatmap.charts[id]);
+    map.show(chartOf(id));
   }
 
-  const play = (autoplay = false): void => go(playScreen(song, picked, { autoplay }));
+  const play = (autoplay = false): void => go(playScreen(song, picked, { autoplay, mode: tunedMode(meta.id) }));
   const back = (): void => go(homeScreen());
 
   const keys = h('p', { class: 'muted keys' });
@@ -86,6 +98,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
         'section',
         { class: 'song-play stack-24' },
         h('fieldset', { class: 'diffs' }, h('legend', { class: 'sr-only' }, 'Difficulty'), radios),
+        tuneControl(song, () => picked, showCharts),
         speed.el,
         h('div', { class: 'row' }, button('Play', () => play(), { kind: 'note', hint: 'Enter', class: 'btn-wide' }), button('Watch it played', () => play(true))),
         keys,
@@ -108,7 +121,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
       document.title = `${meta.title} · Rhythm`;
       history.replaceState(null, '', meta.id.startsWith('yt:') ? `?v=${meta.id.slice(3)}` : location.pathname);
       paintKeys();
-      pick(picked);
+      showCharts();
       radios[DIFFICULTIES.indexOf(picked)].querySelector('input')!.focus({ preventScroll: true });
       window.addEventListener('keydown', onKey);
       preview = engine.playPreview(buffer, beatmap.previewAt, getSettings().musicVolume);

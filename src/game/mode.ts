@@ -1,3 +1,4 @@
+import { tuneChart } from '../analysis/tune.ts';
 import { MODS } from '../types.ts';
 import type { Beatmap, Chart, ChartTune, DifficultyId, ModId, PlayMode } from '../types.ts';
 
@@ -32,7 +33,7 @@ export function modeLabels(mode: PlayMode): string[] {
 const clamp = (v: unknown, min: number, max: number, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
 
-function sanitizeTune(raw: unknown): ChartTune | null {
+export function sanitizeTune(raw: unknown): ChartTune | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const step = (v: unknown): number => Math.round(clamp(v, -2, 2, 0));
@@ -53,6 +54,6 @@ export function sanitizeMode(raw: unknown): PlayMode {
 }
 
 /** The chart a run is played with. Its times are always those of the unchanged song. */
-export function chartFor(beatmap: Beatmap, difficulty: DifficultyId, _mode: PlayMode = PLAIN): Chart {
-  return beatmap.charts[difficulty];
+export function chartFor(beatmap: Beatmap, difficulty: DifficultyId, mode: PlayMode = PLAIN): Chart {
+  return mode.tune ? tuneChart(beatmap, difficulty, mode.tune) : beatmap.charts[difficulty];
 }

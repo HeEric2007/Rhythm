@@ -43,5 +43,9 @@ repeats on one lane for beginners, holds only on sounds that last.
    limits on repeats and trills adjust the draw.
 7. `stars.ts` rates the result on osu!'s scale (correlation 0.999 with 452 official ratings).
 
+"Change the chart" (`tune.ts`) works on the finished charts. Fewer notes leaves out the weakest positions first, in
+stretches of four bars. More notes come from the next harder chart of the same song, then from its beats, then from
+doubling the strongest hits. Lanes stay as they were made unless that would break one of the rules above.
+
 Charts are deliberately a little lighter than ranked maps of the same name, since those are made for people
 who already play every day.

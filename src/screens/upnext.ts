@@ -3,6 +3,7 @@ import type { Run } from '../app/run.ts';
 import { loadSong, type Song } from '../app/song.ts';
 import { listTracks } from '../store/library.ts';
 import { favorites, playlists } from '../store/playlists.ts';
+import { tunedMode } from '../store/tunes.ts';
 import type { DifficultyId } from '../types.ts';
 import { button } from '../ui/controls.ts';
 import { h } from '../ui/dom.ts';
@@ -38,7 +39,7 @@ export function upNext(run: Run, difficulty: DifficultyId): { el: HTMLElement; n
   );
 
   const leaveNow = (): void => {
-    if (song) go(playScreen(song, difficulty, { ...run, queue }));
+    if (song) go(playScreen(song, difficulty, { ...run, mode: tunedMode(song.meta.id, run.mode), queue }));
   };
   /** When the song is not ready yet, it starts as soon as it is. */
   function next(): void {

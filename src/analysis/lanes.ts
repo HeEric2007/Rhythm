@@ -15,13 +15,13 @@ export interface Row {
 }
 
 /** Never repeat a lane faster than this, whatever the pattern says. */
-const JACK_MS: Record<DifficultyId, number> = { easy: 420, normal: 300, hard: 165, expert: 140 };
+export const JACK_MS: Record<DifficultyId, number> = { easy: 420, normal: 300, hard: 165, expert: 140 };
 /** Longest run on one lane, the anchor every ranking guide warns about. */
-const ANCHOR: Record<DifficultyId, number> = { easy: 2, normal: 2, hard: 3, expert: 4 };
+export const ANCHOR: Record<DifficultyId, number> = { easy: 2, normal: 2, hard: 3, expert: 4 };
 export const RELEASE_GAP_MS = 80;
 
 const popcount = (m: number) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
-const BY_SIZE = [1, 2, 3].map((n) => Array.from({ length: 15 }, (_, i) => i + 1).filter((m) => popcount(m) === n));
+export const BY_SIZE = [1, 2, 3].map((n) => Array.from({ length: 15 }, (_, i) => i + 1).filter((m) => popcount(m) === n));
 const CENTRE = Array.from({ length: 16 }, (_, m) => {
   let sum = 0;
   for (let l = 0; l < 4; l++) if (m & (1 << l)) sum += l;
