@@ -33,7 +33,8 @@ function sheet(title: string, about: Node[], actions: Node[]): HTMLElement {
 
 export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}): Screen {
   const { meta, beatmap, buffer } = song;
-  const { autoplay = false, mode, practice } = run;
+  const { autoplay = false, practice, watch } = run;
+  const mode = watch ? watch.replay.mode : run.mode;
   const settings = getSettings();
   const labels = mode ? modeLabels(practice ? { ...mode, rate: 1 } : mode) : [];
   const chart = chartFor(beatmap, difficulty, mode);
@@ -48,13 +49,13 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
 
   const canvas = h('canvas', { role: 'img', 'aria-label': `${meta.title}, ${DIFFICULTY_NAME[difficulty]}` });
   const fps = h('output', { class: 'fps num', hidden: !settings.showFps });
-  const quit = (): void => go(songScreen(song, difficulty));
+  const quit = (): void => (watch ? watch.back() : go(songScreen(song, difficulty)));
 
   const overlay = sheet('Paused', [], [
     button('Resume', () => resume(), { kind: 'note', hint: 'Esc' }),
     button(practice ? 'Start over' : 'Restart', () => restart(), { hint: 'R' }),
     button('Settings', () => openSettings()),
-    button(practice ? 'Stop practice' : 'Quit song', quit, { hint: 'Q' }),
+    button(practice ? 'Stop practice' : watch ? 'Stop watching' : 'Quit song', quit, { hint: 'Q' }),
   ]);
   const reason = h('p');
   const failed = sheet('Failed', [reason], [
@@ -142,7 +143,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     'main',
     { class: 'play' },
     canvas,
-    h('div', { class: 'play-info' }, h('b', null, meta.title), h('span', null, `${DIFFICULTY_NAME[difficulty]}${autoplay ? ', playing itself' : ''}`), labels.length ? h('span', { class: 'play-mods' }, labels.join(', ')) : null),
+    h('div', { class: 'play-info' }, h('b', null, meta.title), h('span', null, `${DIFFICULTY_NAME[difficulty]}${watch ? ', replay' : autoplay ? ', playing itself' : ''}`), labels.length ? h('span', { class: 'play-mods' }, labels.join(', ')) : null),
     pauseButton,
     panel?.el,
     fps,
@@ -182,9 +183,9 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       const css = getComputedStyle(document.documentElement);
       const inset = (side: string): number => parseFloat(css.getPropertyValue(`--safe-${side}`)) || 0;
       session = new GameSession({
-        canvas, touchTarget: canvas, engine, buffer, beatmap, chart: practice ? sectionChart(chart, practice) : chart, section: practice, settings, trackId: meta.id, autoplay, mode,
+        canvas, touchTarget: canvas, engine, buffer, beatmap, chart: practice ? sectionChart(chart, practice) : chart, section: practice, settings, trackId: meta.id, autoplay, replay: watch?.replay, mode,
         reducedMotion: reducedMotion(), safeArea: { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') },
-        onEnd: (result, record) => (autoplay ? quit() : finish(mode && !isPlain(mode) ? { ...result, mode } : result, record)),
+        onEnd: (result, record) => (autoplay || watch ? quit() : finish(mode && !isPlain(mode) ? { ...result, mode } : result, record)),
         onPauseRequest: pause,
         onFail: fail,
         onPass: (result) => panel?.passed(result),
@@ -201,7 +202,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       }, 500);
       window.addEventListener('keydown', onKey);
       document.documentElement.classList.add('playing');
-      if (!autoplay && !practice) void loadGhost(meta.id, difficulty, beatmap, mode).then((ghost) => session.setGhost(ghost));
+      if (!autoplay && !practice && !watch) void loadGhost(meta.id, difficulty, beatmap, mode).then((ghost) => session.setGhost(ghost));
       void begin();
     },
     leave() {

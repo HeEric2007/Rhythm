@@ -55,6 +55,8 @@ export class Judge {
   judged = 0;
   /** Song time per real time. Only to be changed together with reset(). */
   rate: number;
+  /** The latest time it has moved on to. */
+  settledTo = -Infinity;
 
   private readonly data: ChartData;
   private readonly sink: JudgeSink;
@@ -87,6 +89,7 @@ export class Judge {
     this.detached.fill(0);
     for (let l = 0; l < 4; l++) this.next[l] = this.data.laneStart[l];
     this.regrabBy = -Infinity;
+    this.settledTo = -Infinity;
     this.errorCount = 0;
     this.weight = 0;
     this.score = 0;
@@ -168,7 +171,8 @@ export class Judge {
    * Applies everything that happens by itself up to `t`, in the order it happens
    * across lanes: combo and score must not depend on how often this is called.
    */
-  private settle(t: number): void {
+  settle(t: number): void {
+    if (t > this.settledTo) this.settledTo = t;
     const { laneNotes, laneStart, ends, holds, state } = this.data;
     for (;;) {
       let lane = -1;

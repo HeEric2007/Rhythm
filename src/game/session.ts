@@ -18,6 +18,8 @@ import type { Insets } from './layout.ts';
 import type { ArtSource } from './scenery.ts';
 import { PLAIN } from './mode.ts';
 import type { Section } from './practice.ts';
+import { judgeReplay, Recorder, ReplayPlayer } from './replay.ts';
+import type { Hits, Replay } from './replay.ts';
 import { StageRenderer } from './renderer.ts';
 import { veilFor } from './veil.ts';
 
@@ -34,7 +36,7 @@ const FADE_IN_MS = 300;
 /** The highway glides back to where the countdown starts. */
 const REWIND_MS = 350;
 const FAIL_FADE_MS = 700;
-/** Autoplay sounds are scheduled this far ahead, so that they are exactly on time. */
+/** The robot's sounds are scheduled this far ahead, so that they are exactly on time. */
 const LOOKAHEAD_MS = 120;
 /** Losing a shorter combo is not worth a sound. */
 const BREAK_SOUND_COMBO = 10;
@@ -55,6 +57,8 @@ export interface GameSessionOptions {
   /** What was changed; `chart` has the changed notes already. */
   mode?: PlayMode;
   autoplay?: boolean;
+  /** Show this run again instead of playing. `chart` and `mode` have to be those of the run. */
+  replay?: Replay;
   /** Practice: play from here to there again and again. `chart` has only the notes of this part. */
   section?: Section;
   /** Run without audio, from performance.now(). */
@@ -80,6 +84,8 @@ export interface GameSessionOptions {
 export interface RunRecord {
   /** The score after each judgement; the first entry is 0. */
   scores: Uint32Array<ArrayBuffer>;
+  /** Null when nobody played, or when it was too much to write down. */
+  replay: Replay | null;
 }
 
 export interface SessionStats {
@@ -112,7 +118,11 @@ export class GameSession implements JudgeSink {
   private readonly data: ChartData;
   private readonly judge: Judge;
   private readonly renderer: StageRenderer;
-  private readonly autoplay: Autoplay | null;
+  /** Plays instead of the player. */
+  private readonly robot: Autoplay | ReplayPlayer | null;
+  /** What the robot is going to hit. */
+  private readonly hits: Hits;
+  private readonly recorder: Recorder | null;
   private readonly input: LaneInput | null = null;
   private readonly sounds: HitSounds | null = null;
   private readonly engine: AudioEngine | null = null;
@@ -158,7 +168,10 @@ export class GameSession implements JudgeSink {
     this.data = new ChartData(chart);
     this.scores = new Uint32Array(this.data.units + 1);
     this.judge = new Judge(this.data, this, this.rate);
-    this.autoplay = options.autoplay ? new Autoplay(this.data, this.judge, this.rate) : null;
+    const { replay } = options;
+    this.robot = replay ? new ReplayPlayer(replay, this.judge) : options.autoplay ? new Autoplay(this.data, this.judge, this.rate) : null;
+    this.hits = replay ? judgeReplay(chart, replay).hits : { times: this.data.times, lanes: this.data.lanes, kinds: new Uint8Array(this.data.count) };
+    this.recorder = this.robot || options.section ? null : new Recorder(this.judge, this.data.units);
     this.renderer = new StageRenderer(
       canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, settings.colors, options.safeArea, settings.view,
     );
@@ -170,7 +183,7 @@ export class GameSession implements JudgeSink {
     this.renderer.veil = veilFor(this.mode.mods);
     this.renderer.onLayout = this.onLayout;
     this.renderer.onContextLost = () => {
-      if (!this.autoplay) this.interrupt();
+      if (!this.robot) this.interrupt();
     };
 
     this.endAt = this.findEnd();
@@ -188,7 +201,7 @@ export class GameSession implements JudgeSink {
         if (!running) this.interrupt();
       });
     }
-    if (!this.autoplay) {
+    if (!this.robot) {
       // Before LaneInput: pausing first keeps its release-on-blur from dropping holds.
       window.addEventListener('blur', this.interrupt);
       document.addEventListener('visibilitychange', this.onVisibility);
@@ -238,7 +251,12 @@ export class GameSession implements JudgeSink {
     this.phase = 'paused';
     this.engine?.pause(fadeMs);
     this.stoppedAt = performance.now();
-    this.judge.suspend(this.judgeTime(this.frontier));
+    // The robot's hands stay on the keys.
+    if (!this.robot) {
+      const t = this.judgeTime(this.frontier);
+      this.recorder?.suspend(t);
+      this.judge.suspend(t);
+    }
     if (this.input) {
       this.input.releaseAll();
       this.input.enabled = false;
@@ -355,7 +373,7 @@ export class GameSession implements JudgeSink {
     this.renderer.judged(judgement, lane, error, tail, performance.now());
     if (!this.sounds || judgement === 4) return;
     if (tail) this.sounds.tail(lane);
-    else if (!this.autoplay) this.sounds.hit(lane, judgement);
+    else if (!this.robot) this.sounds.hit(lane, judgement);
   }
 
   onComboBreak(combo: number): void {
@@ -393,11 +411,11 @@ export class GameSession implements JudgeSink {
     const song = this.clock.frame(now);
     this.song = song;
     const t = this.judgeTime(song);
-    if (this.autoplay) {
-      this.autoplay.step(t);
+    if (this.robot) {
+      this.robot.step(t);
       if (this.sounds) this.scheduleSounds(song);
       for (let lane = 0; lane < 4; lane++) {
-        if (this.autoplay.down[lane]) this.renderer.press(lane);
+        if (this.robot.down[lane]) this.renderer.press(lane);
         else this.renderer.release(lane, now);
       }
     }
@@ -463,12 +481,13 @@ export class GameSession implements JudgeSink {
 
   private begin(fade: boolean): void {
     this.judge.reset();
-    this.autoplay?.reset();
+    this.robot?.reset();
+    this.recorder?.reset();
     this.renderer.reset();
     this.soundNext = 0;
     this.countdown = null;
     this.fading = false;
-    const serious = !this.autoplay && !this.options.section;
+    const serious = !this.robot && !this.options.section;
     this.fragile = serious && this.mode.mods.includes('suddendeath');
     this.health = serious && this.settings.health ? new Health() : null;
     this.lost = false;
@@ -522,6 +541,7 @@ export class GameSession implements JudgeSink {
   }
 
   private finish(): void {
+    this.robot?.step(Infinity);
     this.judge.advance(Infinity);
     if (this.options.section) {
       this.options.onPass?.(this.result());
@@ -536,7 +556,8 @@ export class GameSession implements JudgeSink {
     this.phase = 'ended';
     this.stoppedAt = performance.now();
     if (this.input) this.input.enabled = false;
-    this.options.onEnd(this.result(), { scores: this.scores });
+    const result = this.result();
+    this.options.onEnd(result, { scores: this.scores, replay: this.recorded(result) });
   }
 
   private findEnd(): number {
@@ -551,14 +572,26 @@ export class GameSession implements JudgeSink {
     return this.judge.result(this.options.trackId, this.options.chart.difficulty);
   }
 
+  private recorded(result: PlayResult): Replay | null {
+    const { audioOffsetMs, visualOffsetMs } = this.settings;
+    const { chart, beatmap } = this.options;
+    return this.recorder?.finish(chart, result, { beatmapVersion: beatmap.version, mode: this.mode, audioOffsetMs, visualOffsetMs }) ?? null;
+  }
+
   private press(lane: number, at: number): void {
     this.renderer.press(lane);
-    if (this.phase === 'playing') this.judge.press(lane, this.judgeTime(this.clock.at(at)));
+    if (this.phase !== 'playing') return;
+    const t = this.judgeTime(this.clock.at(at));
+    this.recorder?.press(lane, t);
+    this.judge.press(lane, t);
   }
 
   private release(lane: number, at: number): void {
     this.renderer.release(lane, at);
-    if (this.phase === 'playing') this.judge.release(lane, this.judgeTime(this.clock.at(at)));
+    if (this.phase !== 'playing') return;
+    const t = this.judgeTime(this.clock.at(at));
+    this.recorder?.release(lane, t);
+    this.judge.release(lane, t);
   }
 
   /** What the player hears at `song` is late by the offset, and so are their hits. */
@@ -567,17 +600,17 @@ export class GameSession implements JudgeSink {
   }
 
   private scheduleSounds(song: number): void {
-    const { times, lanes, count } = this.data;
-    while (this.soundNext < count && times[this.soundNext] <= song + LOOKAHEAD_MS * this.rate) {
+    const { times, lanes, kinds } = this.hits;
+    while (this.soundNext < times.length && times[this.soundNext] <= song + LOOKAHEAD_MS * this.rate) {
       const i = this.soundNext++;
-      if (times[i] > song - 60 * this.rate) this.sounds!.hit(lanes[i], 0, this.engine!.contextTimeFor(times[i]));
+      if (times[i] > song - 60 * this.rate) this.sounds!.hit(lanes[i], kinds[i] as Judgement, this.engine!.contextTimeFor(times[i]));
     }
   }
 
   private firstPending(): number {
-    const { times, count } = this.data;
+    const { times } = this.hits;
     let i = 0;
-    while (i < count && times[i] <= this.frontier) i++;
+    while (i < times.length && times[i] <= this.frontier) i++;
     return i;
   }
 

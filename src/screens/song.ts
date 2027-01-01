@@ -14,6 +14,7 @@ import { keepControls } from './keep.ts';
 import { modsControl } from './mods.ts';
 import { playScreen } from './play.ts';
 import { openPractice } from './practice.ts';
+import { watchControl } from './replay.ts';
 import { openSettings, speedSlider } from './settings.ts';
 import { tuneControl } from './tune.ts';
 
@@ -65,8 +66,10 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
     picked = id;
     localStorage.setItem(LAST, id);
     map.show(chartOf(id));
+    watch.show(id);
   }
 
+  const watch = watchControl(song);
   const play = (autoplay = false): void => go(playScreen(song, picked, { autoplay, mode: modeNow() }));
   const back = (): void => go(homeScreen());
 
@@ -105,7 +108,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
         h('div', { class: 'row' }, tuneControl(song, () => picked, showCharts), mods.button, button('Practice', () => openPractice(song, picked, modeNow(), (practice, mode) => go(playScreen(song, picked, { practice, mode }))))),
         mods.summary,
         speed.el,
-        h('div', { class: 'row' }, button('Play', () => play(), { kind: 'note', hint: 'Enter', class: 'btn-wide' }), button('Watch it played', () => play(true))),
+        h('div', { class: 'row' }, button('Play', () => play(), { kind: 'note', hint: 'Enter', class: 'btn-wide' }), button('Watch it played', () => play(true)), watch.button),
         keys,
       ),
     ),
@@ -127,6 +130,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
       history.replaceState(null, '', meta.id.startsWith('yt:') ? `?v=${meta.id.slice(3)}` : location.pathname);
       paintKeys();
       showCharts();
+      watch.show(picked);
       radios[DIFFICULTIES.indexOf(picked)].querySelector('input')!.focus({ preventScroll: true });
       window.addEventListener('keydown', onKey);
       preview = engine.playPreview(buffer, beatmap.previewAt, getSettings().musicVolume);

@@ -11,6 +11,7 @@ import { button } from '../ui/controls.ts';
 import { h, number, percent } from '../ui/dom.ts';
 import { earnedStrip } from './earned.ts';
 import { playScreen } from './play.ts';
+import { replayButton } from './replay.ts';
 import { openShareScore } from './share.ts';
 import { DIFFICULTY_NAME, songScreen } from './song.ts';
 import { upNext } from './upnext.ts';
@@ -30,6 +31,7 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
   const again = (): void => go(playScreen(song, result.difficulty, anew(run)));
   const back = (): void => go(songScreen(song, result.difficulty));
 
+  const watch = replayButton(song, result, run);
   const queue = upNext(run, result.difficulty);
 
   const score = h('output', { class: 'score num', 'aria-label': number(result.score) }, number(result.score));
@@ -79,6 +81,7 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
             h('div', { 'data-j': i }, h('dt', null, label), h('dd', null, String(result.counts[i])), h('i', { style: { '--share': String(result.counts[i] / total) } })),
           ),
         ),
+        watch && h('div', { class: 'row' }, watch),
       ),
       timing(result),
     ),

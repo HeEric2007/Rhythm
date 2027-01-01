@@ -191,9 +191,26 @@ async function wholeSong(): Promise<void> {
     const score = Number((await page.locator('.score').textContent())?.replace(/\D/g, ''));
     assert(score > 0 && score < 1_000_000, `score ${score}`);
   });
-  await step('the song is saved on the device', async () => {
+  await step('the run can be watched again, and counts only once', async () => {
+    const shown = await page.locator('.score').textContent();
+    const kept = await page.evaluate(() => JSON.stringify(localStorage));
+    await page.getByRole('button', { name: 'Watch replay' }).click();
+    await page.getByText('Normal, replay').waitFor();
+    await page.waitForTimeout(6000);
+    await page.screenshot({ path: `${OUT}replay.png` });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Stop watching' }).click();
+    await page.locator('.grade').waitFor();
+    await page.waitForTimeout(1200);
+    assert.equal(await page.locator('.score').textContent(), shown);
+    assert.equal(await page.evaluate(() => JSON.stringify(localStorage)), kept);
+  });
+  await step('the song is saved on the device, and so is its best run', async () => {
     await page.goto(BASE);
-    await page.locator('.track', { hasText: 'Test Song' }).waitFor();
+    await page.locator('.track', { hasText: 'Test Song' }).click();
+    await page.getByRole('button', { name: 'Watch best run' }).waitFor({ timeout: 20000 });
+    await page.screenshot({ path: `${OUT}song-replay.png` });
+    await page.goto(BASE);
   });
   await step('a shared chart becomes a song of its own', async () => {
     await page.locator('.track', { hasText: 'Test Song' }).click();

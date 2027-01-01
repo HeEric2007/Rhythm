@@ -3,6 +3,7 @@ import { chartFor } from '../game/mode.ts';
 import { saveGhost } from '../store/ghosts.ts';
 import { recordDaily, type DailyOutcome } from '../store/daily.ts';
 import { recordRun, type Played, type Progress } from '../store/progress.ts';
+import { saveReplay } from '../store/replays.ts';
 import { bestFor, recordResult } from '../store/scores.ts';
 import type { PlayResult } from '../types.ts';
 import type { Run } from './run.ts';
@@ -34,7 +35,9 @@ const settled = new WeakMap<PlayResult, Outcome>();
 export function settle(song: Song, result: PlayResult, run: Run): Outcome {
   const known = settled.get(result);
   if (known) return known;
-  const outcome = run.failed || run.practice || run.autoplay ? nothing(result) : record(song, result, run);
+  const outcome = run.failed || run.practice || run.autoplay || run.watch ? nothing(result) : record(song, result, run);
+  // A failed run is still the last one, and can be watched.
+  if (run.record?.replay && !run.watch) void saveReplay(result.trackId, run.record.replay, outcome.isBest);
   settled.set(result, outcome);
   return outcome;
 }
@@ -46,6 +49,7 @@ function record(song: Song, result: PlayResult, run: Run): Outcome {
   const daily = played && run.daily ? recordDaily(run.daily, result) : null;
   const progress = played && recordRun({ ...played, daily: daily?.completed });
   const score = recordResult(result);
-  if (run.record && score.isBest) void saveGhost(result.trackId, result.difficulty, song.beatmap, run.record.scores);
+  const { trackId, difficulty } = result;
+  if (run.record && score.isBest) void saveGhost(trackId, difficulty, song.beatmap, run.record.scores);
   return { ...score, progress, daily };
 }
