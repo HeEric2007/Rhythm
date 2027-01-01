@@ -92,6 +92,17 @@ describe('planCountdown', () => {
     }
   });
 
+  it('gives as much real time at another song speed', () => {
+    for (const rate of [0.5, 0.75, 1.5]) {
+      for (const bpm of [62, 128, 210]) {
+        const { from, step } = planCountdown(20123, grid(bpm), rate);
+        expect((20123 - from) / rate).toBeGreaterThan(850);
+        expect((20123 - from) / rate).toBeLessThan(2500);
+        expect(step / rate).toBeGreaterThan(350);
+      }
+    }
+  });
+
   it('works without beats and before the first one', () => {
     expect(planCountdown(4000, []).from).toBe(2500);
     expect(planCountdown(-500, grid(120)).from).toBeLessThan(-500);

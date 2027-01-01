@@ -113,6 +113,49 @@ describe('SongClock', () => {
     expect(clock.at(900)).toBe(500);
   });
 
+  for (const rate of [0.5, 0.75, 1.25, 1.5]) {
+    it(`runs evenly at ${rate}x, and maps both ways`, () => {
+      const clock = new SongClock();
+      const dev = device({ block: 10.67, noise: 3, ppm: 80, latency: 24 });
+      clock.start(-1800 * rate, 0, rate);
+      const { songs, perfs } = run(clock, dev, 60, 60);
+      let jitter = 0;
+      let error = 0;
+      for (let i = 30; i < songs.length; i++) {
+        jitter = Math.max(jitter, Math.abs(songs[i] - songs[i - 1] - (1000 / 60) * rate));
+        if (i > 300) error = Math.max(error, Math.abs(songs[i] - (dev.real(perfs[i]) - 1800) * rate));
+      }
+      expect(jitter).toBeLessThan(0.15 * rate);
+      expect(error).toBeLessThan(5 * rate);
+      // A note is heard at the audio time given for it.
+      const perf = perfs[perfs.length - 1];
+      const audio = clock.audioAt(clock.at(perf) + 300);
+      expect(audio - clock.audioAt(clock.at(perf))).toBeCloseTo(300 / rate, 6);
+    });
+  }
+
+  it('corrects an error in real time, so a slow song is not bent more', () => {
+    const at = (rate: number): number => {
+      const clock = new SongClock();
+      clock.start(0, 0, rate);
+      for (let i = 0; i < 40; i++) clock.addSample(i * 100, i * 100);
+      clock.frame(3900);
+      for (let i = 40; i < 80; i++) clock.addSample(i * 100, i * 100 + 20);
+      return (clock.frame(4032) - 3900 * rate) / rate;
+    };
+    expect(at(0.5)).toBeCloseTo(at(1), 9);
+    expect(at(1.5)).toBeCloseTo(at(1), 9);
+  });
+
+  it('starts at normal speed unless told otherwise', () => {
+    const clock = new SongClock();
+    clock.lock();
+    clock.start(0, 1000, 0.5);
+    expect(clock.frame(1100)).toBe(50);
+    clock.start(0, 2000);
+    expect(clock.frame(2100)).toBe(100);
+  });
+
   it('follows performance time exactly when locked', () => {
     const clock = new SongClock();
     clock.lock();

@@ -232,6 +232,36 @@ describe('score', () => {
   });
 });
 
+describe('song speed', () => {
+  // The judge at 0.75x must do to song times exactly what it does at 1x to the times the player feels.
+  for (const rate of [0.5, 0.75, 1.25, 1.5]) {
+    it(`is as strict as ever in real time at ${rate}x`, () => {
+      const notes = denseChart(300).map(([t, lane, d]): [number, number, number] => [t * 8, lane, d * 8]);
+      const real = setup(notes.map(([t, lane, d]) => [t / rate, lane, d / rate]));
+      const song = setup(notes);
+      song.judge.rate = rate;
+      song.judge.reset();
+      const play = (s: typeof real, k: number): void => {
+        notes.forEach(([t, lane, d], i) => {
+          if (i % 17 === 3) return;
+          // Offsets and lengths of time are what the player's hands do: real ms.
+          s.judge.press(lane, (t / rate + ((i * 53) % 270) - 130) * k);
+          s.judge.advance((t / rate + 20) * k);
+          if (i === 90) s.judge.suspend((t / rate + 30) * k);
+          s.judge.release(lane, (t / rate + (d ? d / rate - ((i * 31) % 200) : 40)) * k);
+        });
+        s.judge.advance(Infinity);
+      };
+      play(real, 1);
+      play(song, rate);
+      const clean = (r: ReturnType<typeof real.result>) => ({ ...r, playedAt: 0, errors: r.errors.map((e) => Math.round(e)) });
+      expect(clean(song.result())).toEqual(clean(real.result()));
+      expect(song.kinds()).toEqual(real.kinds());
+      expect(new Set(song.kinds()).size).toBe(5);
+    });
+  }
+});
+
 describe('grades', () => {
   it('follow the score, so that the gauge on screen never lies', () => {
     const scores = [0, 549_999, 550_000, 700_000, 799_999, 800_000, 900_000, 979_999, 980_000, 1_000_000];

@@ -34,7 +34,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
   let stopListening = (): void => {};
 
   const map = chartMap(beatmap.durationMs);
-  const mods = modsControl(() => showCharts());
+  const mods = modsControl(buffer, () => showCharts());
   const modeNow = (): PlayMode => tunedMode(meta.id, mods.mode());
   const chartOf = (id: DifficultyId): Chart => chartFor(beatmap, id, modeNow());
   const radios = DIFFICULTIES.map((id) => {

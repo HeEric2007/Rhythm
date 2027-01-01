@@ -1,6 +1,7 @@
 import { FramePacer, SongClock } from '../audio/clock.ts';
 import type { AudioEngine } from '../audio/engine.ts';
 import { HitSounds } from '../audio/hitsounds.ts';
+import type { Take } from '../audio/speed.ts';
 import type { Beatmap, Chart, Judgement, PlayMode, PlayResult, Settings } from '../types.ts';
 import { loadStageFont } from './atlas.ts';
 import { Autoplay } from './autoplay.ts';
@@ -85,6 +86,12 @@ export class GameSession implements JudgeSink {
   private readonly options: GameSessionOptions;
   private settings: Settings;
   private readonly mode: PlayMode;
+  /**
+   * Song time that passes in real time. Everything the player feels (windows, offsets, how long a
+   * note is on its way, pauses) is real time and is multiplied by this to get song time.
+   */
+  private readonly rate: number;
+  private take: Take | null = null;
   private readonly data: ChartData;
   private readonly judge: Judge;
   private readonly renderer: StageRenderer;
@@ -122,9 +129,10 @@ export class GameSession implements JudgeSink {
     this.options = options;
     this.settings = { ...settings };
     this.mode = options.mode ?? PLAIN;
+    this.rate = this.mode.rate;
     this.data = new ChartData(chart);
-    this.judge = new Judge(this.data, this);
-    this.autoplay = options.autoplay ? new Autoplay(this.data, this.judge) : null;
+    this.judge = new Judge(this.data, this, this.rate);
+    this.autoplay = options.autoplay ? new Autoplay(this.data, this.judge, this.rate) : null;
     this.renderer = new StageRenderer(
       canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, settings.colors, options.safeArea, settings.view,
     );
@@ -132,7 +140,7 @@ export class GameSession implements JudgeSink {
     this.renderer.setScene(options.art ?? null, beatmap.energy, beatmap.durationMs);
     this.renderer.hud = options.hud ?? true;
     this.renderer.reducedMotion = options.reducedMotion;
-    this.renderer.approachMs = settings.approachMs;
+    this.renderer.approachMs = settings.approachMs * this.rate;
     this.renderer.veil = veilFor(this.mode.mods);
     this.renderer.onLayout = this.onLayout;
     this.renderer.onContextLost = () => {
@@ -141,7 +149,7 @@ export class GameSession implements JudgeSink {
 
     const last = this.data.lastEnd;
     const songEnd = options.buffer ? options.buffer.duration * 1000 : beatmap.durationMs;
-    this.endAt = Math.max(last + OUTRO_MS, Math.min(songEnd, last + LONG_OUTRO_MS));
+    this.endAt = Math.max(last + OUTRO_MS * this.rate, Math.min(songEnd, last + LONG_OUTRO_MS * this.rate));
 
     if (options.silent) {
       this.clock = new SongClock();
@@ -172,9 +180,13 @@ export class GameSession implements JudgeSink {
 
   // -------------------------------------------------------------- controls
 
-  /** Resolves when the song is running. Call from a user gesture the first time. */
-  async start(): Promise<void> {
+  /**
+   * Resolves when the song is running. Call from a user gesture the first time.
+   * `take` is a copy of the song made for the speed in `mode`.
+   */
+  async start(take?: Take): Promise<void> {
     if (this.phase !== 'idle') return;
+    this.take = take ?? null;
     await Promise.all([loadStageFont(), this.engine?.unlock()]);
     if (this.phase !== 'idle') return;
     this.renderer.refreshAtlas();
@@ -201,7 +213,7 @@ export class GameSession implements JudgeSink {
     this.phase = 'paused';
     this.engine?.pause(fadeMs);
     this.stoppedAt = performance.now();
-    this.judge.suspend(this.frontier - this.settings.audioOffsetMs);
+    this.judge.suspend(this.judgeTime(this.frontier));
     if (this.input) {
       this.input.releaseAll();
       this.input.enabled = false;
@@ -210,7 +222,7 @@ export class GameSession implements JudgeSink {
 
   resume(): void {
     if (this.phase !== 'paused') return;
-    this.countdown = planCountdown(this.frontier, this.options.beatmap.beats);
+    this.countdown = planCountdown(this.frontier, this.options.beatmap.beats, this.rate);
     this.play(this.countdown.from, REWIND_MS, 250);
     this.rewindUntil = performance.now() + REWIND_MS;
     this.renderer.seek();
@@ -250,7 +262,7 @@ export class GameSession implements JudgeSink {
     }
     this.engine?.setMusicVolume(s.musicVolume);
     this.engine?.setEffectsVolume(s.hitVolume);
-    this.renderer.approachMs = s.approachMs;
+    this.renderer.approachMs = s.approachMs * this.rate;
     this.renderer.seek();
     this.renderer.setScroll(s.scroll);
     this.renderer.setView(s.view);
@@ -329,10 +341,10 @@ export class GameSession implements JudgeSink {
   private step(now: number, gap: number): void {
     if (this.engine) this.engine.sampleClock();
     // A hidden tab gets no frames; without audio, time should stand still meanwhile.
-    else if (gap > 250) this.clock.start(this.song, now);
+    else if (gap > 250) this.clock.start(this.song, now, this.rate);
     const song = this.clock.frame(now);
     this.song = song;
-    const t = song - this.settings.audioOffsetMs;
+    const t = this.judgeTime(song);
     if (this.autoplay) {
       this.autoplay.step(t);
       if (this.sounds) this.scheduleSounds(song);
@@ -352,7 +364,7 @@ export class GameSession implements JudgeSink {
       this.options.onFail?.();
       return;
     }
-    if (this.engine && !this.fading && song >= this.endAt - END_FADE_MS) {
+    if (this.engine && !this.fading && song >= this.endAt - END_FADE_MS * this.rate) {
       this.fading = true;
       this.engine.stop(END_FADE_MS);
     }
@@ -383,10 +395,10 @@ export class GameSession implements JudgeSink {
       }
     }
     const fadeIn = (now - this.fadeFrom) / FADE_IN_MS;
-    const fadeOut = (this.endAt - song) / FADE_IN_MS;
+    const fadeOut = (this.endAt - song) / (FADE_IN_MS * this.rate);
     r.fade = Math.min(1, Math.max(0, fadeIn), Math.max(0, fadeOut));
     // What the player hears is `audioOffset` late, so the picture follows it too.
-    r.render(now, shown - this.settings.audioOffsetMs - this.settings.visualOffsetMs);
+    r.render(now, shown - (this.settings.audioOffsetMs + this.settings.visualOffsetMs) * this.rate);
   }
 
   // ------------------------------------------------------------- internals
@@ -401,9 +413,9 @@ export class GameSession implements JudgeSink {
     this.fragile = !this.autoplay && this.mode.mods.includes('suddendeath');
     this.lost = false;
     const first = this.data.count ? this.data.times[0] : 0;
-    const lead = Math.max(MIN_LEAD_MS, Math.max(LEAD_IN_MS, this.settings.approachMs + MIN_LEAD_MS) - first);
-    this.song = -lead;
-    this.frontier = -lead;
+    const lead = Math.max(MIN_LEAD_MS, Math.max(LEAD_IN_MS, this.settings.approachMs + MIN_LEAD_MS) - first / this.rate);
+    this.song = -lead * this.rate;
+    this.frontier = this.song;
     this.fadeFrom = fade ? performance.now() : -Infinity;
     this.play(0, lead, 0);
     if (this.input) {
@@ -414,16 +426,16 @@ export class GameSession implements JudgeSink {
     this.run();
   }
 
-  /** Song time starts at `at - lead`; music is heard from `at`. */
+  /** Music is heard from song time `at`, after `lead` real ms. */
   private play(at: number, lead: number, fadeInMs: number): void {
     if (this.engine) {
       void this.engine.unlock();
-      this.engine.play(this.options.buffer!, {
-        atMs: at, leadInMs: lead, volume: this.settings.musicVolume, fadeInMs,
+      this.engine.play(this.take ?? this.options.buffer!, {
+        atMs: at, leadInMs: lead, volume: this.settings.musicVolume, fadeInMs, rate: this.rate,
       });
     } else {
       this.clock.lock();
-      this.clock.start(at - lead, performance.now());
+      this.clock.start(at - lead * this.rate, performance.now(), this.rate);
     }
   }
 
@@ -457,19 +469,24 @@ export class GameSession implements JudgeSink {
 
   private press(lane: number, at: number): void {
     this.renderer.press(lane);
-    if (this.phase === 'playing') this.judge.press(lane, this.clock.at(at) - this.settings.audioOffsetMs);
+    if (this.phase === 'playing') this.judge.press(lane, this.judgeTime(this.clock.at(at)));
   }
 
   private release(lane: number, at: number): void {
     this.renderer.release(lane, at);
-    if (this.phase === 'playing') this.judge.release(lane, this.clock.at(at) - this.settings.audioOffsetMs);
+    if (this.phase === 'playing') this.judge.release(lane, this.judgeTime(this.clock.at(at)));
+  }
+
+  /** What the player hears at `song` is late by the offset, and so are their hits. */
+  private judgeTime(song: number): number {
+    return song - this.settings.audioOffsetMs * this.rate;
   }
 
   private scheduleSounds(song: number): void {
     const { times, lanes, count } = this.data;
-    while (this.soundNext < count && times[this.soundNext] <= song + LOOKAHEAD_MS) {
+    while (this.soundNext < count && times[this.soundNext] <= song + LOOKAHEAD_MS * this.rate) {
       const i = this.soundNext++;
-      if (times[i] > song - 60) this.sounds!.hit(lanes[i], 0, this.engine!.contextTimeFor(times[i]));
+      if (times[i] > song - 60 * this.rate) this.sounds!.hit(lanes[i], 0, this.engine!.contextTimeFor(times[i]));
     }
   }
 

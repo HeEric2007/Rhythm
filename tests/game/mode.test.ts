@@ -10,6 +10,11 @@ describe('play mode', () => {
     expect(sanitizeMode({ tune: { notes: 0, holds: 0, chords: 0 } }).tune).toBeNull();
   });
 
+  it('takes the song speed in steps of 0.05', () => {
+    expect([0.5, 0.75, 0.9, 1.15, 1.5].map((rate) => sanitizeMode({ rate }).rate)).toEqual([0.5, 0.75, 0.9, 1.15, 1.5]);
+    expect([0.1, 1.0001, 1.13, '1'].map((rate) => sanitizeMode({ rate }).rate)).toEqual([0.5, 1, 1.15, 1]);
+  });
+
   it('lets only runs that are not easier count as a best', () => {
     expect(countsAsBest()).toBe(true);
     expect(countsAsBest({ ...PLAIN, mods: ['hidden', 'random'], rate: 1.25 })).toBe(true);

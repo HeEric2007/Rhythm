@@ -2,6 +2,7 @@ import { go, reducedMotion, type Screen } from '../app/nav.ts';
 import type { Run } from '../app/run.ts';
 import { engine, type Song } from '../app/song.ts';
 import { chartFor, isPlain, modeLabels } from '../game/mode.ts';
+import { makeTake } from '../audio/speed.ts';
 import { GameSession } from '../game/session.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
 import type { DifficultyId, PlayResult } from '../types.ts';
@@ -33,6 +34,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
   let session: GameSession;
   let paused = false;
   let playedOn = false;
+  let ready = false;
   let failedAt = 0;
   let stopListening = (): void => {};
   let debug = 0;
@@ -65,7 +67,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     session.playOn();
   };
   const pause = (): void => {
-    if (paused || !failed.hidden) return;
+    if (!ready || paused || !failed.hidden) return;
     paused = true;
     session.pause();
     overlay.hidden = false;
@@ -85,9 +87,30 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     session.restart();
   };
 
+  /** At another speed the song needs a copy first, unless the song screen has made it already. */
+  const begin = async (): Promise<void> => {
+    const making = makeTake(buffer, mode?.rate ?? 1);
+    const timer = window.setInterval(() => {
+      waiting.hidden = false;
+      bar.style.transform = `scaleX(${making.done()})`;
+    }, 120);
+    const take = await making.take;
+    clearInterval(timer);
+    waiting.hidden = true;
+    ready = true;
+    await session.start(take);
+  };
+
   const finish = (result: PlayResult): void => {
     go(resultsScreen(song, result, playedOn ? { ...run, failed: true } : run));
   };
+
+  const bar = h('i');
+  const waiting = h(
+    'div',
+    { class: 'pause', hidden: true, role: 'status' },
+    h('div', { class: 'pause-body progress stack-16' }, h('p', null, `Getting the song ready at ${mode?.rate}x`), h('div', { class: 'progress-track' }, bar), button('Cancel', quit, { hint: 'Esc' })),
+  );
 
   const pauseButton = h('button', { type: 'button', class: 'pause-button', 'aria-label': 'Pause', onClick: () => pause() }, h('i'), h('i'));
   const el = h(
@@ -97,12 +120,17 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     h('div', { class: 'play-info' }, h('b', null, meta.title), h('span', null, `${DIFFICULTY_NAME[difficulty]}${autoplay ? ', playing itself' : ''}`), labels.length ? h('span', { class: 'play-mods' }, labels.join(', ')) : null),
     pauseButton,
     fps,
+    waiting,
     overlay,
     failed,
   );
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!ready) {
+      if (e.code === 'Escape') quit();
+      return;
+    }
     if (!failed.hidden) {
       // Whoever fails is still hitting keys.
       if (performance.now() - failedAt < FAIL_GUARD_MS) e.preventDefault();
@@ -141,7 +169,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       }, 500);
       window.addEventListener('keydown', onKey);
       document.documentElement.classList.add('playing');
-      session.start();
+      void begin();
     },
     leave() {
       clearInterval(debug);

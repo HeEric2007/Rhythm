@@ -1,10 +1,13 @@
 import { SongClock } from './clock.ts';
+import type { Take } from './speed.ts';
 
 export interface PlayOptions {
   /** Song time from which audio is heard. Negative = silence until 0. */
   atMs: number;
-  /** Silence before `atMs`; song time starts at `atMs - leadInMs`. */
+  /** Silence before `atMs`, in real time: song time starts at `atMs - leadInMs * rate`. */
   leadInMs?: number;
+  /** Speed of the song: song time that passes in a second of real time. Default 1. */
+  rate?: number;
   /** Slider value 0 to 1. Keeps the current music volume when omitted. */
   volume?: number;
   fadeInMs?: number;
@@ -38,7 +41,8 @@ export class AudioEngine {
   private musicBus!: GainNode;
   private effectsBus!: GainNode;
   private voice: Voice | null = null;
-  private buffer: AudioBuffer | null = null;
+  private music: Take | null = null;
+  private rate = 1;
   private pausedAt: number | null = null;
   private lastSample = -Infinity;
   private samplingSince = 0;
@@ -140,31 +144,36 @@ export class AudioEngine {
     return (await off.startRendering()).getChannelData(0);
   }
 
-  play(buffer: AudioBuffer, options: PlayOptions): void {
+  /** `music` is the song itself, or a copy made for (about) the speed it is played at. */
+  play(music: AudioBuffer | Take, options: PlayOptions): void {
     const ctx = this.context;
     this.stop();
     this.stopPreview(150);
     if (options.volume !== undefined) this.setMusicVolume(options.volume);
-    const { atMs } = options;
+    const { atMs, rate = 1 } = options;
+    const take = 'buffer' in music ? music : { buffer: music, rate: 1, fromMs: 0 };
     // A few ms of scheduling headroom, or the first block would be cut.
     const leadS = Math.max(20, options.leadInMs ?? 0) / 1000;
     const now = ctx.currentTime;
-    const when = now + leadS + Math.max(0, -atMs) / 1000;
-    const from = Math.max(0, atMs) / 1000;
-    this.buffer = buffer;
+    const when = now + leadS + Math.max(0, take.fromMs - atMs) / rate / 1000;
+    /** Seconds into the copy. */
+    const from = Math.max(0, atMs - take.fromMs) / take.rate / 1000;
+    this.music = take;
+    this.rate = rate;
     this.pausedAt = null;
-    this.clock.start(atMs - leadS * 1000, now * 1000);
+    this.clock.start(atMs - leadS * 1000 * rate, now * 1000, rate);
     const gain = ctx.createGain();
     gain.connect(this.musicBus);
     const src = ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = take.buffer;
+    src.playbackRate.value = rate / take.rate;
     src.connect(gain);
     const fade = (options.fadeInMs ?? (from > 0 ? RAMP_S * 1000 : 0)) / 1000;
     if (fade > 0) {
       gain.gain.setValueAtTime(0, when);
       gain.gain.linearRampToValueAtTime(1, when + fade);
     }
-    if (from < buffer.duration) src.start(when, from);
+    if (from < take.buffer.duration) src.start(when, from);
     this.voice = { source: src, gain };
   }
 
@@ -179,8 +188,8 @@ export class AudioEngine {
   }
 
   resume(options: Partial<PlayOptions> = {}): void {
-    if (this.pausedAt === null || !this.buffer) return;
-    this.play(this.buffer, { atMs: this.pausedAt, ...options });
+    if (this.pausedAt === null || !this.music) return;
+    this.play(this.music, { atMs: this.pausedAt, rate: this.rate, ...options });
   }
 
   stop(fadeMs = RAMP_S * 1000): void {

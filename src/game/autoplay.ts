@@ -10,9 +10,12 @@ export class Autoplay {
   private readonly until = new Float64Array(4);
   private readonly data: ChartData;
   private readonly judge: Judge;
+  /** Song time per real time. */
+  private readonly rate: number;
   private next = 0;
 
-  constructor(data: ChartData, judge: Judge) {
+  constructor(data: ChartData, judge: Judge, rate = 1) {
+    this.rate = rate;
     this.data = data;
     this.judge = judge;
   }
@@ -29,7 +32,7 @@ export class Autoplay {
       const lane = lanes[i];
       this.judge.press(lane, times[i]);
       this.down[lane] = 1;
-      this.until[lane] = holds[i] ? ends[i] : times[i] + TAP_MS;
+      this.until[lane] = holds[i] ? ends[i] : times[i] + TAP_MS * this.rate;
     }
     for (let l = 0; l < 4; l++) if (this.down[l] && t >= this.until[l]) this.down[l] = 0;
   }

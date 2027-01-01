@@ -29,6 +29,8 @@ export class SongClock {
   private offset = 0;
   private originSong = 0;
   private originAudio = 0;
+  /** Song time that passes per ms of audio. */
+  private rate = 1;
   private lastPerf = -Infinity;
   private lastSong = -Infinity;
   /** Smoothed distance of the raw samples from the filtered clock. */
@@ -65,10 +67,11 @@ export class SongClock {
     this.target = 0;
   }
 
-  /** Declare that `songMs` is heard at audio time `audioMs`. */
-  start(songMs: number, audioMs: number): void {
+  /** Declare that `songMs` is heard at audio time `audioMs`, and that the song runs at `rate` from there. */
+  start(songMs: number, audioMs: number, rate = 1): void {
     this.originSong = songMs;
     this.originAudio = audioMs;
+    this.rate = rate;
     this.lastSong = -Infinity;
   }
 
@@ -93,12 +96,12 @@ export class SongClock {
   /** Song time at any perf time; not clamped, so it is right for input events. */
   at(perfMs: number): number {
     if (!this.ready) return Math.max(this.originSong, this.lastSong);
-    return this.originSong + (perfMs + this.offset - this.originAudio);
+    return this.originSong + (perfMs + this.offset - this.originAudio) * this.rate;
   }
 
   /** Audio time at which `songMs` is heard. */
   audioAt(songMs: number): number {
-    return this.originAudio + (songMs - this.originSong);
+    return this.originAudio + (songMs - this.originSong) / this.rate;
   }
 
   /** Song time for a frame: advances the slew and never runs backwards. */

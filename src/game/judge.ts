@@ -41,7 +41,10 @@ export function gradeFor(score: number): Grade {
   return GRADES[i];
 }
 
-/** The rules of the game. Knows nothing about frames, audio or drawing. */
+/**
+ * The rules of the game. Knows nothing about frames, audio or drawing. Times are those of the song;
+ * windows and errors are real time, so at another song speed both are converted.
+ */
 export class Judge {
   readonly counts = new Int32Array(5);
   score = 0;
@@ -50,6 +53,8 @@ export class Judge {
   combo = 0;
   maxCombo = 0;
   judged = 0;
+  /** Song time per real time. Only to be changed together with reset(). */
+  rate: number;
 
   private readonly data: ChartData;
   private readonly sink: JudgeSink;
@@ -63,7 +68,8 @@ export class Judge {
   private errorCount = 0;
   private weight = 0;
 
-  constructor(data: ChartData, sink: JudgeSink) {
+  constructor(data: ChartData, sink: JudgeSink, rate = 1) {
+    this.rate = rate;
     this.data = data;
     this.sink = sink;
     this.errors = new Float32Array(data.count);
@@ -100,13 +106,13 @@ export class Judge {
         return true;
       }
       // Second finger in a lane that is held: only meaningful at the very end.
-      if (t < this.data.ends[hold] - RELEASE_WINDOW) return false;
+      if (t < this.data.ends[hold] - RELEASE_WINDOW * this.rate) return false;
       this.endHold(lane, 0);
     }
     const at = this.next[lane];
     if (at >= this.data.laneStart[lane + 1]) return false;
     const note = this.data.laneNotes[at];
-    const error = t - this.data.times[note];
+    const error = (t - this.data.times[note]) / this.rate;
     if (error < -HIT_WINDOW) return false;
     this.next[lane] = at + 1;
     this.errors[this.errorCount++] = error;
@@ -126,18 +132,18 @@ export class Judge {
     const hold = this.active[lane];
     if (hold < 0 || this.detached[lane]) return;
     if (t < this.regrabBy) this.detached[lane] = 1;
-    else this.endHold(lane, t >= this.data.ends[hold] - RELEASE_WINDOW ? 0 : 4);
+    else this.endHold(lane, t >= this.data.ends[hold] - RELEASE_WINDOW * this.rate ? 0 : 4);
   }
 
   /** Time has reached `t`: complete holds and turn overdue notes into misses. */
   advance(t: number): void {
-    this.settle(t - EVENT_SLACK);
+    this.settle(t - EVENT_SLACK * this.rate);
   }
 
   /** The game paused at `t`: running holds wait to be caught again. */
   suspend(t: number): void {
     this.settle(t);
-    this.regrabBy = t + REGRAB_MS;
+    this.regrabBy = t + REGRAB_MS * this.rate;
     for (let lane = 0; lane < 4; lane++) if (this.active[lane] >= 0) this.detached[lane] = 1;
   }
 
@@ -172,7 +178,7 @@ export class Judge {
         let at: number;
         if (hold >= 0) {
           at = ends[hold];
-          if (this.detached[l] && this.regrabBy < at - RELEASE_WINDOW) at = this.regrabBy;
+          if (this.detached[l] && this.regrabBy < at - RELEASE_WINDOW * this.rate) at = this.regrabBy;
           if (at > t) continue;
         } else {
           if (this.next[l] >= laneStart[l + 1]) continue;
@@ -205,9 +211,9 @@ export class Judge {
     const { laneNotes, laneStart, times } = this.data;
     const at = this.next[lane];
     const time = times[laneNotes[at]];
-    if (at + 1 >= laneStart[lane + 1]) return time + HIT_WINDOW;
-    const gap = times[laneNotes[at + 1]] - time;
-    return time + Math.min(HIT_WINDOW, Math.max(WINDOWS[1], gap - WINDOWS[0]));
+    if (at + 1 >= laneStart[lane + 1]) return time + HIT_WINDOW * this.rate;
+    const gap = (times[laneNotes[at + 1]] - time) / this.rate;
+    return time + Math.min(HIT_WINDOW, Math.max(WINDOWS[1], gap - WINDOWS[0])) * this.rate;
   }
 
   private endHold(lane: number, judgement: Judgement): void {

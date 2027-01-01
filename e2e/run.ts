@@ -112,9 +112,13 @@ async function menus(): Promise<void> {
     await page.getByRole('switch', { name: 'No long notes' }).uncheck();
     await page.getByRole('button', { name: 'Done' }).click();
     await page.locator('.mods-summary', { hasText: /^Sudden death$/ }).waitFor();
+    await page.getByRole('button', { name: 'Mods' }).click();
+    await page.getByRole('slider', { name: 'Song speed' }).fill('0.8');
+    await page.getByRole('button', { name: 'Done' }).click();
   });
-  await step('a miss ends a run with sudden death', async () => {
+  await step('a slower song starts, and a miss ends it with sudden death', async () => {
     await page.getByRole('button', { name: /^Play/ }).click();
+    await page.getByText('Sudden death, 0.8x song').waitFor();
     await page.getByRole('heading', { name: 'Failed' }).waitFor({ timeout: 8000 });
     await page.waitForTimeout(600);
     await page.keyboard.press('q');

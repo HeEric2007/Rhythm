@@ -48,7 +48,7 @@ export function openSettings(onClose?: () => void): void {
   );
 }
 
-/** How fast the notes come; the song itself always plays at its own speed. */
+/** How fast the notes come. The speed of the song itself is one of the mods. */
 export function speedSlider(): { el: HTMLElement; refresh(): void } {
   const { el, set } = slider({
     label: 'Note speed', min: 0.4, max: 2.5, step: 0.05, value: speedOf(getSettings().approachMs),

@@ -9,9 +9,11 @@ export interface Countdown {
 
 /**
  * Where to continue from after a pause at `at`: three counts on the song's own
- * beats, the last one half to one and a half steps before `at`.
+ * beats, the last one half to one and a half steps before `at`. At another song
+ * speed the counts are as far apart in real time.
  */
-export function planCountdown(at: number, beats: readonly number[]): Countdown {
+export function planCountdown(at: number, beats: readonly number[], rate = 1): Countdown {
+  const pace = PACE_MS * rate;
   let lo = 0;
   let hi = beats.length - 1;
   while (lo < hi) {
@@ -20,13 +22,13 @@ export function planCountdown(at: number, beats: readonly number[]): Countdown {
     else hi = mid - 1;
   }
   const i = Math.min(lo, beats.length - 2);
-  let step = PACE_MS;
+  let step = pace;
   let origin = at;
   if (i >= 0 && beats[i + 1] > beats[i]) {
     step = beats[i + 1] - beats[i];
     origin = beats[i];
-    while (step >= PACE_MS * Math.SQRT2) step /= 2;
-    while (step < PACE_MS / Math.SQRT2) step *= 2;
+    while (step >= pace * Math.SQRT2) step /= 2;
+    while (step < pace / Math.SQRT2) step *= 2;
   }
   const last = origin + Math.floor((at - step / 2 - origin) / step) * step;
   return { from: last - 2 * step, step };

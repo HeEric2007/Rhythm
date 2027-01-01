@@ -5,6 +5,7 @@ import { applyMods } from './mods.ts';
 
 export const MIN_RATE = 0.5;
 export const MAX_RATE = 1.5;
+export const RATE_STEP = 0.05;
 
 export const PLAIN: Readonly<PlayMode> = Object.freeze({ mods: [], rate: 1, seed: 0, tune: null });
 
@@ -59,7 +60,7 @@ export function sanitizeMode(raw: unknown): PlayMode {
   const mods: unknown[] = Array.isArray(r.mods) ? r.mods : [];
   return {
     mods: MODS.filter((id) => mods.includes(id)),
-    rate: clamp(r.rate, MIN_RATE, MAX_RATE, 1),
+    rate: Math.round(clamp(r.rate, MIN_RATE, MAX_RATE, 1) / RATE_STEP) / (1 / RATE_STEP),
     seed: clamp(r.seed, 0, 0xffffffff, 0) >>> 0,
     tune: sanitizeTune(r.tune),
   };
