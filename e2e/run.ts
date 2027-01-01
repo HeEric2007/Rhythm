@@ -174,6 +174,17 @@ async function menus(): Promise<void> {
     await page.getByRole('tab', { name: 'Layout' }).click();
     await page.getByRole('slider', { name: 'Camera angle' }).fill('0.6');
     await page.getByRole('radio', { name: 'Side' }).check();
+    await page.getByRole('tab', { name: 'Share' }).click();
+    await page.getByRole('button', { name: 'Copy my look' }).click();
+    const code = await page.getByLabel('Your look as a code').inputValue();
+    assert.match(code, /^RHY-[\w-]{40,110}$/);
+    await page.getByLabel('Code of a look').fill(code.slice(0, -3));
+    await page.getByText('Part of this look is missing').waitFor();
+    await page.getByLabel('Code of a look').fill(code);
+    await page.getByText('Diamonds, Effect: Ripples').waitFor();
+    await page.screenshot({ path: `${OUT}share.png` });
+    await page.getByRole('button', { name: 'Use this look' }).click();
+    await page.getByRole('button', { name: 'Undo' }).click();
     await page.getByRole('tab', { name: 'Sound' }).click();
     await page.getByRole('button', { name: 'Hear Clap' }).click();
     await page.getByRole('radio', { name: 'Clap' }).check();

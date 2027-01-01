@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actorsOf, SCENES } from '../../src/game/backdrops.ts';
 import { SKIN_SHAPES } from '../../src/game/skins.ts';
-import { unlocked } from '../../src/store/looks.ts';
+import { THEMES } from '../../src/store/colors.ts';
+import { EFFECT_NAME, SKIN_NAME, unlocked } from '../../src/store/looks.ts';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/store/settings.ts';
 import { lockReason } from '../../src/store/unlocks.ts';
 import { BACKGROUNDS, SKINS } from '../../src/types.ts';
@@ -60,4 +61,11 @@ describe('backgrounds', () => {
     expect(sanitizeSettings({ background: 'city', backgroundDim: 7 })).toMatchObject({ background: 'city', backgroundDim: 1 });
     expect(sanitizeSettings({ background: 'beach', backgroundDim: '0' })).toMatchObject({ background: 'concert', backgroundDim: 0.5 });
   });
+});
+
+it('everything to earn exists, and has the same name in the pickers', async () => {
+  const { UNLOCKS } = await vi.importActual<typeof import('../../src/store/unlocks.ts')>('../../src/store/unlocks.ts');
+  const themes = Object.fromEntries(THEMES.map(({ name }) => [name, name]));
+  const names: Record<string, Readonly<Record<string, string>>> = { skin: SKIN_NAME, effect: EFFECT_NAME, theme: themes };
+  for (const { kind, id, name } of UNLOCKS) expect(names[kind]?.[id]).toBe(name);
 });

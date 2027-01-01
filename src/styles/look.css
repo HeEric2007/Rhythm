@@ -5,6 +5,7 @@
 .tab[aria-selected='true'] { background: var(--ice); color: var(--ground); }
 .tab:focus-visible { outline-offset: -4px; }
 .tab[aria-selected='true']:focus-visible { outline-color: var(--ground); }
+@media (max-width: 360px) { .tab { padding-inline: var(--s-4); font-size: var(--t-small); } }
 .stack-40 { gap: var(--s-40); }
 
 /* The sheet is one column: title, tabs, and the panel that scrolls below them. */
@@ -65,3 +66,10 @@
 .scenes .card-icon { width: 100%; }
 .scenes .card-icon svg { width: 100%; height: auto; border-radius: 3px; }
 .effects .card-icon svg { height: 2.25rem; }
+
+/* ---------- Sharing ---------- */
+.look-head .tab { padding-inline: var(--s-4); }
+.text-field { width: 100%; min-height: var(--target); padding: var(--s-8) var(--s-12); border: 1.5px solid var(--line-strong); border-radius: var(--radius); background: var(--ground); text-overflow: ellipsis; }
+.text-field:focus { border-color: var(--ice); }
+.look-found { display: grid; gap: var(--s-8); padding: var(--s-12); border: 1.5px solid var(--line-strong); border-radius: var(--radius); }
+.look-found:empty { display: none; }

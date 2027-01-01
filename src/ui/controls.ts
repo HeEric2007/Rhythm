@@ -115,3 +115,6 @@ export function openDialog(title: string, content: (Node | null)[], opts: { onCl
   el.showModal();
   return { close: () => el.close(), el };
 }
+
+/** A part of a panel under its title. */
+export const heading = (title: string, ...children: Node[]): HTMLElement => h('section', { class: 'stack-12' }, h('h3', null, title), children);

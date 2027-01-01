@@ -109,7 +109,8 @@ async function start(): Promise<void> {
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${origin}/*`] }, ({ requestHeaders }, done) =>
     done({ requestHeaders: { ...requestHeaders, 'X-Rhythm-Key': key } }),
   );
-  session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === 'fullscreen'));
+  // Writing to the clipboard is for "Copy my look". Reading it stays closed.
+  session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === 'fullscreen' || permission === 'clipboard-sanitized-write'));
   openWindow(origin);
 
   await ready;

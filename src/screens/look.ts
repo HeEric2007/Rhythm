@@ -6,12 +6,13 @@ import { getSettings, updateSettings } from '../store/settings.ts';
 import { lockReason } from '../store/unlocks.ts';
 import { BACKGROUNDS, EFFECTS, SKINS, type Settings, type StageShape } from '../types.ts';
 import { cards, filePicker } from '../ui/cards.ts';
-import { button, choice, slider, toggle } from '../ui/controls.ts';
+import { button, choice, heading, slider, toggle } from '../ui/controls.ts';
 import { h } from '../ui/dom.ts';
 import { backgroundIcon, effectIcon, skinIcon } from '../ui/icons.ts';
 import { tabs, type Tab } from '../ui/tabs.ts';
 import { colorControls } from './colors.ts';
 import { stagePreview } from './preview.ts';
+import { shareControls } from './share-look.ts';
 
 let lastOpen = 'colors';
 const share = (v: number): string => `${Math.round(v * 100)}%`;
@@ -29,6 +30,7 @@ export function lookTab(): Tab {
         { id: 'notes', label: 'Notes', panel: () => [h('div', { class: 'stack-40' }, skinControls(), effectControls())] },
         { id: 'stage', label: 'Stage', panel: () => [stageControls()] },
         { id: 'layout', label: 'Layout', panel: () => [layoutControls()] },
+        { id: 'share', label: 'Share', panel: () => [shareControls(preview.show)], leave: () => preview.show(null) },
       ];
       const { bar, panel, leave } = tabs({ label: 'Look', tabs: parts, start: lastOpen, onChange: (id) => (lastOpen = id) });
       stop = () => {
@@ -40,8 +42,6 @@ export function lookTab(): Tab {
     leave: () => stop(),
   };
 }
-
-export const heading = (title: string, ...children: Node[]): HTMLElement => h('section', { class: 'stack-12' }, h('h3', null, title), children);
 
 function skinControls(): HTMLElement {
   const s = getSettings();

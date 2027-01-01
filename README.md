@@ -85,7 +85,9 @@ top right shows the rank your score has reached so far.
 | --- | --- | --- | --- | --- |
 | Within | 38 ms | 68 ms | 105 ms | 140 ms |
 
-Settings, then Colors, has six themes and changes the color of each lane, the long bars, the stage and the hit words.
+Settings, then Look, changes how the stage looks: themes and the color of every part, the shape of the notes
+or a picture of your own, hit effects, the background, and the size and angle of it all. "Share" turns your
+look into a short code that a friend can paste. Settings, then Sound, has the hit sounds.
 
 **If hits feel off**, especially with Bluetooth headphones, open Settings, then "Measure it for me",
 and tap along to 20 clicks.
