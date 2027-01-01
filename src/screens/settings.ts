@@ -54,7 +54,10 @@ export function speedSlider(): { el: HTMLElement; refresh(): void } {
     label: 'Note speed', min: 0.4, max: 2.5, step: 0.05, value: speedOf(getSettings().approachMs),
     format: (v) => `${Number(v.toFixed(2))}x`, onInput: (speed) => updateSettings({ approachMs: approachFor(speed) }),
   });
-  return { el, refresh: () => set(speedOf(getSettings().approachMs)) };
+  return {
+    el: h('div', { class: 'stack-4' }, el, h('p', { class: 'hint' }, 'Only how fast the notes move. Every speed is on the beat.')),
+    refresh: () => set(speedOf(getSettings().approachMs)),
+  };
 }
 
 const section = (title: string, ...children: Node[]): HTMLElement => h('section', { class: 'stack-16' }, h('h3', null, title), children);
