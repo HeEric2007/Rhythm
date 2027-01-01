@@ -3,6 +3,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/controls.css';
 import './styles/screens.css';
+import './styles/progress.css';
 import { go, mountNav, setMotionOverride } from './app/nav.ts';
 import { ON_SITE } from './app/platform.ts';
 import { homeScreen } from './screens/home.ts';

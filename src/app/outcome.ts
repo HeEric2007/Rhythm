@@ -1,0 +1,38 @@
+import { ChartData } from '../game/chart-data.ts';
+import { chartFor } from '../game/mode.ts';
+import { recordRun, type Played, type Progress } from '../store/progress.ts';
+import { recordResult } from '../store/scores.ts';
+import type { PlayResult } from '../types.ts';
+import type { Run } from './run.ts';
+import type { Song } from './song.ts';
+
+export interface Outcome {
+  isBest: boolean;
+  previous: PlayResult | null;
+  /** null when this kind of run earns nothing. */
+  progress: { before: Progress; after: Progress } | null;
+}
+
+/** What is known about a run once it is over, or null when it was not played by hand to the end. */
+function playedBy({ beatmap }: Song, result: PlayResult, run: Run): Played | null {
+  if (run.autoplay) return null;
+  const chart = chartFor(beatmap, result.difficulty, result.mode);
+  const judged = result.counts.reduce((a, b) => a + b, 0);
+  // Sudden death ends a run early.
+  if (judged < new ChartData(chart).units) return null;
+  const rate = result.mode?.rate ?? 1;
+  return { result, notes: chart.notes.length, stars: chart.stars * rate, ms: beatmap.durationMs / rate };
+}
+
+const settled = new WeakMap<PlayResult, Outcome>();
+
+/** Writes a result into the books. Coming back to the same result does not count it again. */
+export function settle(song: Song, result: PlayResult, run: Run): Outcome {
+  const known = settled.get(result);
+  if (known) return known;
+  const played = playedBy(song, result, run);
+  const progress = played && recordRun(played);
+  const outcome = { ...recordResult(result), progress };
+  settled.set(result, outcome);
+  return outcome;
+}

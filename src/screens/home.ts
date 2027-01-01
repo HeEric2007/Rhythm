@@ -3,7 +3,9 @@ import { IN_APP, ON_SITE, thisComputer } from '../app/platform.ts';
 import { SITE_URL } from '../app/links.ts';
 import { demoBeatmap, LOAD_STEPS, loadSong, type LoadStep, type Song, type Source } from '../app/song.ts';
 import { GameSession } from '../game/session.ts';
+import { levelAt } from '../game/xp.ts';
 import { listTracks, removeTrack } from '../store/library.ts';
+import { getProgress } from '../store/progress.ts';
 import { bestFor } from '../store/scores.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
 import { parseVideoId } from '../store/youtube.ts';
@@ -12,6 +14,7 @@ import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
 import { h, time } from '../ui/dom.ts';
 import { downloadLink, installScreen, PLATFORM_NAME } from './install.ts';
+import { profileScreen } from './profile.ts';
 import { openSettings } from './settings.ts';
 import { songScreen } from './song.ts';
 
@@ -161,6 +164,9 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     notice.hidden = false;
   }
 
+  const profile = button(`Level ${levelAt(getProgress().xp).level}`, () => go(profileScreen()), { kind: 'quiet' });
+  profile.append(h('span', { class: 'sr-only' }, ', your profile'));
+
   const canvas = h('canvas', { 'aria-hidden': 'true' });
   const stage = h('div', { class: 'home-stage' }, canvas);
   const pane = h('div', { class: 'home-pane' });
@@ -176,7 +182,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     stage,
   );
   pane.append(
-      h('header', { class: 'bar' }, h('span', { class: 'wordmark' }, 'Rhythm'), button('Settings', () => openSettings(), { kind: 'quiet' })),
+      h('header', { class: 'bar' }, h('span', { class: 'wordmark' }, 'Rhythm'), h('nav', { class: 'bar-end' }, profile, button('Settings', () => openSettings(), { kind: 'quiet' }))),
       h(
         'div',
         { class: 'home-main' },

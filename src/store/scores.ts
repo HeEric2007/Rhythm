@@ -74,3 +74,10 @@ export function bestFor(trackId: string, difficulty: DifficultyId): PlayResult |
 export function recentResults(limit = MAX_RECENT): PlayResult[] {
   return load().recent.slice(0, limit).map(restore);
 }
+
+/** Every result that is still known, oldest first. */
+export function allResults(): PlayResult[] {
+  const { best, recent } = load();
+  const all = new Map([...Object.values(best), ...recent].map((r) => [`${slot(r.trackId, r.difficulty)}|${r.playedAt}`, r]));
+  return [...all.values()].sort((a, b) => a.playedAt - b.playedAt).map(restore);
+}

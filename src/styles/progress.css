@@ -1,0 +1,41 @@
+/* ---------- Level, profile and what a run earned ---------- */
+.level-bar { display: flex; flex-direction: column; gap: var(--s-4); }
+.level-track { position: relative; height: 8px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.level-track i, .level-track b { position: absolute; inset: 0; transform-origin: left; }
+/* What was just earned is the lit end of the bar. */
+.level-track i { background: var(--amber); transform: scaleX(var(--to)); animation: fill-level 900ms cubic-bezier(0.34, 0.8, 0.34, 1) 300ms backwards; }
+.level-track b { background: var(--ice); transform: scaleX(var(--from)); }
+@keyframes fill-level { from { transform: scaleX(var(--from)); } }
+[data-motion='reduced'] .level-track i { animation: none; }
+
+.profile { min-height: 100dvh; max-width: calc(var(--content) + 2 * var(--margin)); margin-inline: auto; display: flex; flex-direction: column; gap: var(--s-40); padding: calc(var(--s-12) + var(--safe-top)) calc(var(--margin) + var(--safe-right)) calc(var(--s-64) + var(--safe-bottom)) calc(var(--margin) + var(--safe-left)); }
+.profile h1 { font-size: clamp(2.5rem, 2rem + 3vw, 4rem); font-weight: 820; font-stretch: 125%; }
+.profile-level { display: grid; gap: var(--s-16); max-width: 36rem; }
+.profile-panes { display: grid; gap: var(--s-40) var(--s-64); }
+.profile-panes > * { min-width: 0; }
+.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-24); }
+.totals dt { color: var(--muted); font-size: var(--t-small); }
+.totals dd { font-size: var(--t-title); font-weight: 700; line-height: 1.2; }
+.grades { display: flex; gap: var(--s-8); }
+.grades div { flex: 1; display: flex; flex-direction: column; align-items: center; padding: var(--s-8) 0; border-radius: var(--radius); background: var(--panel); }
+.grades dt { font-weight: 800; font-stretch: 125%; }
+.grades dd { color: var(--muted); }
+.grades [data-none] { opacity: 0.55; }
+
+.line-chart { display: block; overflow: visible; touch-action: pan-y; }
+.line-chart text { fill: var(--muted); font-size: var(--t-small); }
+.line-grid { stroke: var(--line); }
+.line-cross { stroke: var(--line-strong); }
+.line { fill: none; stroke: var(--ice); stroke-width: 2; stroke-linejoin: round; }
+.line-point { fill: var(--ice); stroke: var(--ground); stroke-width: 2; }
+.line-dot { r: 1.5px; fill: var(--ice); }
+.line-chart [data-on] { r: 5px; fill: var(--amber); }
+.line-value { color: var(--text); font-size: var(--t-large); }
+
+@media (min-width: 840px) {
+  .profile-panes { grid-template-columns: 1fr 1fr; }
+}
+
+.earned { display: grid; gap: var(--s-12) var(--s-32); padding: var(--s-16); border-radius: calc(var(--radius) * 2); background: var(--panel); }
+.earned-level { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-4) var(--s-12); }
+.earned-up { color: var(--amber); }
