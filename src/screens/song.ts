@@ -13,6 +13,7 @@ import { homeScreen } from './home.ts';
 import { keepControls } from './keep.ts';
 import { modsControl } from './mods.ts';
 import { playScreen } from './play.ts';
+import { openPractice } from './practice.ts';
 import { openSettings, speedSlider } from './settings.ts';
 import { tuneControl } from './tune.ts';
 
@@ -101,7 +102,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
         'section',
         { class: 'song-play stack-24' },
         h('fieldset', { class: 'diffs' }, h('legend', { class: 'sr-only' }, 'Difficulty'), radios),
-        h('div', { class: 'row' }, tuneControl(song, () => picked, showCharts), mods.button),
+        h('div', { class: 'row' }, tuneControl(song, () => picked, showCharts), mods.button, button('Practice', () => openPractice(song, picked, modeNow(), (practice, mode) => go(playScreen(song, picked, { practice, mode }))))),
         mods.summary,
         speed.el,
         h('div', { class: 'row' }, button('Play', () => play(), { kind: 'note', hint: 'Enter', class: 'btn-wide' }), button('Watch it played', () => play(true))),

@@ -36,6 +36,8 @@ describe('what a run counts for', () => {
   });
 
   const nothing: [string, Run][] = [
+    ['practised', { practice: { fromMs: 0, toMs: 9000 } }],
+    ['only watched', { autoplay: true }],
     ['kept playing after failing', { failed: true }],
     ['failed the daily challenge and kept playing', { failed: true, daily: DAY }],
   ];

@@ -2,19 +2,23 @@ import { go, reducedMotion, type Screen } from '../app/nav.ts';
 import type { Run } from '../app/run.ts';
 import { engine, type Song } from '../app/song.ts';
 import { chartFor, isPlain, modeLabels } from '../game/mode.ts';
-import { makeTake } from '../audio/speed.ts';
+import { makeTake, type Making } from '../audio/speed.ts';
+import { sectionChart } from '../game/practice.ts';
 import { GameSession } from '../game/session.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
 import type { DifficultyId, PlayResult } from '../types.ts';
 import { button } from '../ui/controls.ts';
 import { loadArt } from '../ui/cover.ts';
 import { h } from '../ui/dom.ts';
+import { practicePanel } from './practice.ts';
 import { resultsScreen } from './results.ts';
 import { openSettings } from './settings.ts';
 import { DIFFICULTY_NAME, songScreen } from './song.ts';
 
 /** Keys still on their way when the run ends must not press a button. */
 const FAIL_GUARD_MS = 500;
+const SLOWER = ['Minus', 'NumpadSubtract'];
+const FASTER = ['Equal', 'NumpadAdd'];
 
 /** Covers the stage while the game stands still. */
 function sheet(title: string, about: Node[], actions: Node[]): HTMLElement {
@@ -28,13 +32,15 @@ function sheet(title: string, about: Node[], actions: Node[]): HTMLElement {
 
 export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}): Screen {
   const { meta, beatmap, buffer } = song;
-  const { autoplay = false, mode } = run;
+  const { autoplay = false, mode, practice } = run;
   const settings = getSettings();
-  const labels = mode ? modeLabels(mode) : [];
+  const labels = mode ? modeLabels(practice ? { ...mode, rate: 1 } : mode) : [];
+  const chart = chartFor(beatmap, difficulty, mode);
   let session: GameSession;
   let paused = false;
   let playedOn = false;
   let ready = false;
+  let speedTimer = 0;
   let failedAt = 0;
   let stopListening = (): void => {};
   let debug = 0;
@@ -45,9 +51,9 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
 
   const overlay = sheet('Paused', [], [
     button('Resume', () => resume(), { kind: 'note', hint: 'Esc' }),
-    button('Restart', () => restart(), { hint: 'R' }),
+    button(practice ? 'Start over' : 'Restart', () => restart(), { hint: 'R' }),
     button('Settings', () => openSettings()),
-    button('Quit song', quit, { hint: 'Q' }),
+    button(practice ? 'Stop practice' : 'Quit song', quit, { hint: 'Q' }),
   ]);
   const failed = sheet('Failed', [h('p', null, 'One miss ends the song with Sudden death.')], [
     button('Try again', () => restart(), { kind: 'note', hint: 'R' }),
@@ -87,9 +93,25 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     session.restart();
   };
 
+  /** Practice needs only its part of the song, and the count before it. */
+  const copy = (rate: number): Making => (practice ? makeTake(buffer, rate, practice.fromMs - 4000 * rate, (practice.toMs ?? Infinity) + 2000 * rate) : makeTake(buffer, rate));
+
+  const panel = practice && practicePanel(mode?.rate ?? 1, {
+    // The pass goes on at the old speed until the copy is there.
+    onSpeed: (rate) => {
+      clearTimeout(speedTimer);
+      speedTimer = window.setTimeout(async () => {
+        const mine = speedTimer;
+        const take = await copy(rate).take;
+        if (mine === speedTimer && ready) session.setSpeed(rate, take);
+      }, 300);
+    },
+    onRestart: () => restart(),
+  });
+
   /** At another speed the song needs a copy first, unless the song screen has made it already. */
   const begin = async (): Promise<void> => {
-    const making = makeTake(buffer, mode?.rate ?? 1);
+    const making = copy(mode?.rate ?? 1);
     const timer = window.setInterval(() => {
       waiting.hidden = false;
       bar.style.transform = `scaleX(${making.done()})`;
@@ -119,6 +141,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     canvas,
     h('div', { class: 'play-info' }, h('b', null, meta.title), h('span', null, `${DIFFICULTY_NAME[difficulty]}${autoplay ? ', playing itself' : ''}`), labels.length ? h('span', { class: 'play-mods' }, labels.join(', ')) : null),
     pauseButton,
+    panel?.el,
     fps,
     waiting,
     overlay,
@@ -138,7 +161,12 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       else if (e.code === 'KeyQ' || e.code === 'Escape') quit();
       return;
     }
-    if (e.code === 'Escape') paused ? resume() : pause();
+    // A lane may use any of these keys.
+    const free = panel && !paused && !getSettings().keys.includes(e.code);
+    if (free && SLOWER.includes(e.code)) panel.change(-1);
+    else if (free && FASTER.includes(e.code)) panel.change(1);
+    else if (free && e.code === 'KeyR') restart();
+    else if (e.code === 'Escape') paused ? resume() : pause();
     else if (e.code === 'Backquote' || (paused && e.code === 'KeyR')) restart();
     else if (paused && e.code === 'KeyQ') quit();
     else return;
@@ -151,11 +179,12 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       const css = getComputedStyle(document.documentElement);
       const inset = (side: string): number => parseFloat(css.getPropertyValue(`--safe-${side}`)) || 0;
       session = new GameSession({
-        canvas, touchTarget: canvas, engine, buffer, beatmap, chart: chartFor(beatmap, difficulty, mode), settings, trackId: meta.id, autoplay, mode,
+        canvas, touchTarget: canvas, engine, buffer, beatmap, chart: practice ? sectionChart(chart, practice) : chart, section: practice, settings, trackId: meta.id, autoplay, mode,
         reducedMotion: reducedMotion(), safeArea: { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') },
         onEnd: (result) => (autoplay ? quit() : finish(mode && !isPlain(mode) ? { ...result, mode } : result)),
         onPauseRequest: pause,
         onFail: fail,
+        onPass: (result) => panel?.passed(result),
       });
       void loadArt(meta, beatmap.energy).then((art) => session.setArt(art));
       stopListening = onSettings((next) => {
@@ -173,6 +202,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     },
     leave() {
       clearInterval(debug);
+      clearTimeout(speedTimer);
       stopListening();
       window.removeEventListener('keydown', onKey);
       document.documentElement.classList.remove('playing');

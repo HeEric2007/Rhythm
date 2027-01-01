@@ -1,3 +1,4 @@
+import type { Section } from '../game/practice.ts';
 import type { PlayMode } from '../types.ts';
 
 /** How a song is started, handed from screen to screen. */
@@ -5,6 +6,8 @@ export interface Run {
   autoplay?: boolean;
   /** Missing = the chart as made. */
   mode?: PlayMode;
+  /** Only this part of the song, over and over, without a result. */
+  practice?: Section;
   /** Day of the daily challenge this run belongs to, YYYY-MM-DD. */
   daily?: string;
   /** Ids of the tracks that follow this one. */

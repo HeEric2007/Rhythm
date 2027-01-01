@@ -33,7 +33,7 @@ const settled = new WeakMap<PlayResult, Outcome>();
 export function settle(song: Song, result: PlayResult, run: Run): Outcome {
   const known = settled.get(result);
   if (known) return known;
-  const outcome = run.failed ? nothing(result) : record(song, result, run);
+  const outcome = run.failed || run.practice || run.autoplay ? nothing(result) : record(song, result, run);
   settled.set(result, outcome);
   return outcome;
 }

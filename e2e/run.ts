@@ -126,6 +126,25 @@ async function menus(): Promise<void> {
     await page.getByRole('button', { name: 'Turn everything off' }).click();
     await page.getByRole('button', { name: 'Done' }).click();
   });
+  await step('a section can be practised in a loop, at another speed', async () => {
+    await page.getByRole('button', { name: 'Practice' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Practice' });
+    await dialog.getByRole('slider', { name: 'From' }).fill('2');
+    await dialog.getByRole('slider', { name: 'To' }).fill('3');
+    await dialog.getByText(/^1 bar, /).waitFor();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}practice.png` });
+    await dialog.getByRole('slider', { name: 'Song speed' }).fill('1.5');
+    await dialog.getByRole('button', { name: 'Start' }).click();
+    await page.getByText('Loop 2').waitFor({ timeout: 10000 });
+    await page.getByText(/^Last time 0\.00%/).waitFor();
+    await page.keyboard.press('Minus');
+    await page.locator('.practice output', { hasText: '1.45x' }).waitFor();
+    await page.getByText('Loop 3').waitFor({ timeout: 10000 });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('q');
+    await page.getByRole('button', { name: 'Practice' }).waitFor();
+  });
   await step('settings open and keep a change', async () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('switch', { name: 'Show frame rate' }).check();

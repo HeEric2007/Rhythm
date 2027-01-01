@@ -15,6 +15,7 @@ import { NO_INSETS } from './layout.ts';
 import type { Insets } from './layout.ts';
 import type { ArtSource } from './scenery.ts';
 import { PLAIN } from './mode.ts';
+import type { Section } from './practice.ts';
 import { StageRenderer } from './renderer.ts';
 import { veilFor } from './veil.ts';
 
@@ -24,6 +25,9 @@ const MIN_LEAD_MS = 600;
 const OUTRO_MS = 1200;
 const LONG_OUTRO_MS = 2500;
 const END_FADE_MS = 600;
+/** Practice: room for a late hit on the last note, and the sound of one pass giving way to the next. */
+const PASS_OUTRO_MS = 260;
+const PASS_FADE_MS = 200;
 const FADE_IN_MS = 300;
 /** The highway glides back to where the countdown starts. */
 const REWIND_MS = 350;
@@ -48,6 +52,8 @@ export interface GameSessionOptions {
   /** What was changed; `chart` has the changed notes already. */
   mode?: PlayMode;
   autoplay?: boolean;
+  /** Practice: play from here to there again and again. `chart` has only the notes of this part. */
+  section?: Section;
   /** Run without audio, from performance.now(). */
   silent?: boolean;
   /** Start over at the end instead of calling onEnd. */
@@ -59,6 +65,8 @@ export interface GameSessionOptions {
   /** False hides score, combo and timing bar. Default true. */
   hud?: boolean;
   onEnd(result: PlayResult): void;
+  /** Practice: the section has been played once more, and starts over. */
+  onPass?(result: PlayResult): void;
   /** The run is lost: the session has stopped and waits for restart() or playOn(). */
   onFail?(): void;
   /** The session has paused itself (hidden tab, lost focus, audio interrupted). */
@@ -90,7 +98,7 @@ export class GameSession implements JudgeSink {
    * Song time that passes in real time. Everything the player feels (windows, offsets, how long a
    * note is on its way, pauses) is real time and is multiplied by this to get song time.
    */
-  private readonly rate: number;
+  private rate: number;
   private take: Take | null = null;
   private readonly data: ChartData;
   private readonly judge: Judge;
@@ -116,6 +124,8 @@ export class GameSession implements JudgeSink {
   /** One miss ends the run. */
   private fragile = false;
   private lost = false;
+  /** The speed was changed during a pause. */
+  private startOver = false;
   private stoppedAt = 0;
 
   private lastFrame = 0;
@@ -147,9 +157,7 @@ export class GameSession implements JudgeSink {
       if (!this.autoplay) this.interrupt();
     };
 
-    const last = this.data.lastEnd;
-    const songEnd = options.buffer ? options.buffer.duration * 1000 : beatmap.durationMs;
-    this.endAt = Math.max(last + OUTRO_MS * this.rate, Math.min(songEnd, last + LONG_OUTRO_MS * this.rate));
+    this.endAt = this.findEnd();
 
     if (options.silent) {
       this.clock = new SongClock();
@@ -222,6 +230,7 @@ export class GameSession implements JudgeSink {
 
   resume(): void {
     if (this.phase !== 'paused') return;
+    if (this.startOver) return this.begin(false);
     this.countdown = planCountdown(this.frontier, this.options.beatmap.beats, this.rate);
     this.play(this.countdown.from, REWIND_MS, 250);
     this.rewindUntil = performance.now() + REWIND_MS;
@@ -250,6 +259,18 @@ export class GameSession implements JudgeSink {
   /** For artwork that arrives after the song has started. */
   setArt(art: ArtSource): void {
     if (this.phase !== 'destroyed') this.renderer.setScene(art, this.options.beatmap.energy, this.options.beatmap.durationMs);
+  }
+
+  /** Practice: start the section over at another speed. */
+  setSpeed(rate: number, take: Take): void {
+    if (this.phase === 'destroyed') return;
+    this.take = take;
+    this.rate = rate;
+    this.judge.rate = rate;
+    this.renderer.approachMs = this.settings.approachMs * rate;
+    this.endAt = this.findEnd();
+    if (this.phase === 'playing') this.begin(false);
+    else this.startOver = true;
   }
 
   updateSettings(patch: Partial<Settings>): void {
@@ -364,7 +385,7 @@ export class GameSession implements JudgeSink {
       this.options.onFail?.();
       return;
     }
-    if (this.engine && !this.fading && song >= this.endAt - END_FADE_MS * this.rate) {
+    if (this.engine && !this.fading && !this.options.section && song >= this.endAt - END_FADE_MS * this.rate) {
       this.fading = true;
       this.engine.stop(END_FADE_MS);
     }
@@ -377,7 +398,8 @@ export class GameSession implements JudgeSink {
     r.score = this.judge.score;
     r.accuracy = this.judge.accuracy;
     r.combo = this.judge.combo;
-    r.songProgress = Math.min(1, Math.max(0, song / this.endAt));
+    const start = this.options.section?.fromMs ?? 0;
+    r.songProgress = Math.min(1, Math.max(0, (song - start) / (this.endAt - start)));
 
     let shown = song;
     r.countdown = 0;
@@ -395,7 +417,7 @@ export class GameSession implements JudgeSink {
       }
     }
     const fadeIn = (now - this.fadeFrom) / FADE_IN_MS;
-    const fadeOut = (this.endAt - song) / (FADE_IN_MS * this.rate);
+    const fadeOut = this.options.section ? 1 : (this.endAt - song) / (FADE_IN_MS * this.rate);
     r.fade = Math.min(1, Math.max(0, fadeIn), Math.max(0, fadeOut));
     // What the player hears is `audioOffset` late, so the picture follows it too.
     r.render(now, shown - (this.settings.audioOffsetMs + this.settings.visualOffsetMs) * this.rate);
@@ -410,14 +432,24 @@ export class GameSession implements JudgeSink {
     this.soundNext = 0;
     this.countdown = null;
     this.fading = false;
-    this.fragile = !this.autoplay && this.mode.mods.includes('suddendeath');
+    this.fragile = !this.autoplay && !this.options.section && this.mode.mods.includes('suddendeath');
     this.lost = false;
-    const first = this.data.count ? this.data.times[0] : 0;
-    const lead = Math.max(MIN_LEAD_MS, Math.max(LEAD_IN_MS, this.settings.approachMs + MIN_LEAD_MS) - first / this.rate);
-    this.song = -lead * this.rate;
-    this.frontier = this.song;
+    this.startOver = false;
     this.fadeFrom = fade ? performance.now() : -Infinity;
-    this.play(0, lead, 0);
+    const { section, beatmap } = this.options;
+    if (section) {
+      this.countdown = planCountdown(section.fromMs, beatmap.beats, this.rate);
+      this.song = this.countdown.from - REWIND_MS * this.rate;
+      this.frontier = section.fromMs;
+      this.rewindUntil = performance.now() + REWIND_MS;
+      this.play(this.countdown.from, REWIND_MS, 250);
+    } else {
+      const first = this.data.count ? this.data.times[0] : 0;
+      const lead = Math.max(MIN_LEAD_MS, Math.max(LEAD_IN_MS, this.settings.approachMs + MIN_LEAD_MS) - first / this.rate);
+      this.song = -lead * this.rate;
+      this.frontier = this.song;
+      this.play(0, lead, 0);
+    }
     if (this.input) {
       this.input.releaseAll();
       this.input.enabled = true;
@@ -453,6 +485,12 @@ export class GameSession implements JudgeSink {
 
   private finish(): void {
     this.judge.advance(Infinity);
+    if (this.options.section) {
+      this.options.onPass?.(this.result());
+      this.engine?.stop(PASS_FADE_MS);
+      this.begin(false);
+      return;
+    }
     if (this.options.loop) {
       this.begin(true);
       return;
@@ -461,6 +499,14 @@ export class GameSession implements JudgeSink {
     this.stoppedAt = performance.now();
     if (this.input) this.input.enabled = false;
     this.options.onEnd(this.result());
+  }
+
+  private findEnd(): number {
+    const { section, buffer, beatmap } = this.options;
+    const last = this.data.lastEnd;
+    if (section?.toMs) return Math.max(section.toMs, last + PASS_OUTRO_MS * this.rate);
+    const songEnd = buffer ? buffer.duration * 1000 : beatmap.durationMs;
+    return Math.max(last + OUTRO_MS * this.rate, Math.min(songEnd, last + LONG_OUTRO_MS * this.rate));
   }
 
   private result(): PlayResult {
