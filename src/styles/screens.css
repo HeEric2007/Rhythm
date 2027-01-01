@@ -50,6 +50,7 @@ a.btn-note { color: var(--on-amber); }
 a.btn-quiet { color: var(--muted); }
 .get-app .btn-note { min-height: 3.25rem; padding-inline: var(--s-32); font-size: var(--t-large); }
 p > a { color: var(--amber); text-underline-offset: 0.2em; }
+.notice { padding: var(--s-12) var(--s-16); border: 1.5px solid var(--amber); border-radius: var(--radius); }
 
 /* ---------- Install guide ---------- */
 .install { max-width: 56rem; margin-inline: auto; padding: var(--s-12) var(--s-24) var(--s-64); display: flex; flex-direction: column; gap: var(--s-40); }

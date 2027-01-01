@@ -1,5 +1,6 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
-import { ON_SITE, thisComputer } from '../app/platform.ts';
+import { IN_APP, ON_SITE, thisComputer } from '../app/platform.ts';
+import { SITE_URL } from '../app/links.ts';
 import { demoBeatmap, LOAD_STEPS, loadSong, type LoadStep, type Song, type Source } from '../app/song.ts';
 import { GameSession } from '../game/session.ts';
 import { listTracks, removeTrack } from '../store/library.ts';
@@ -151,6 +152,15 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     );
   }
 
+  const notice = h('p', { class: 'notice', hidden: true });
+  /** The app looks for a newer release by itself; installing it is up to the player. */
+  async function showUpdate(): Promise<void> {
+    const { update } = (await (await fetch('/api/app')).json()) as { update: string | null };
+    if (!update || !alive) return;
+    notice.replaceChildren(`Rhythm ${update} is out. `, h('a', { href: `${SITE_URL}#${thisComputer() ?? 'mac'}`, target: '_blank', rel: 'noopener' }, 'Get the update'));
+    notice.hidden = false;
+  }
+
   const canvas = h('canvas', { 'aria-hidden': 'true' });
   const stage = h('div', { class: 'home-stage' }, canvas);
   const pane = h('div', { class: 'home-pane' });
@@ -170,7 +180,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       h(
         'div',
         { class: 'home-main' },
-        h('div', { class: 'stack-16' }, h('h1', null, 'Play any song'), h('p', { class: 'lede' }, ON_SITE ? 'Get the app, paste a YouTube link, and its beats become a four-lane chart. Or try it right here first.' : 'Paste a YouTube link. Its beats become a four-lane chart in four difficulties.')),
+        h('div', { class: 'stack-16' }, h('h1', null, 'Play any song'), h('p', { class: 'lede' }, ON_SITE ? 'Get the app, paste a YouTube link, and its beats become a four-lane chart. Or try it right here first.' : 'Paste a YouTube link. Its beats become a four-lane chart in four difficulties.'), notice),
         form,
         progress,
         library,
@@ -202,6 +212,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       if (initial?.source) void load(initial.source);
       else if (!ON_SITE && matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
       void showLibrary();
+      if (IN_APP) void showUpdate();
       const beatmap = await demoBeatmap();
       if (!alive) return;
       session = new GameSession({
