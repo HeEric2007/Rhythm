@@ -1,6 +1,6 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
 import { settle } from '../app/outcome.ts';
-import type { Run } from '../app/run.ts';
+import { anew, type Run } from '../app/run.ts';
 import type { Song } from '../app/song.ts';
 import { GRADES, RANKS } from '../game/judge.ts';
 import { countsAsBest, modeLabels } from '../game/mode.ts';
@@ -27,7 +27,7 @@ const median = (xs: number[]): number => {
 export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Screen {
   const { isBest, previous, progress, daily } = settle(song, result, run);
   const total = Math.max(1, result.counts.reduce((a, b) => a + b, 0));
-  const again = (): void => go(playScreen(song, result.difficulty, run));
+  const again = (): void => go(playScreen(song, result.difficulty, anew(run)));
   const back = (): void => go(songScreen(song, result.difficulty));
 
   const queue = upNext(run, result.difficulty);
@@ -35,7 +35,8 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
   const score = h('output', { class: 'score num', 'aria-label': number(result.score) }, number(result.score));
   const verdict = result.fullCombo ? 'Full combo' : isBest && previous ? 'New best' : null;
   const compare =
-    result.mode?.tune ? 'Changed charts do not count as a best'
+    run.failed ? 'You kept playing after failing, so this run does not count'
+    : result.mode?.tune ? 'Changed charts do not count as a best'
     : !countsAsBest(result.mode) ? 'Runs made easier do not count as a best'
     : previous && isBest ? `${number(result.score - previous.score)} more than your last best`
     : previous && !isBest ? `Your best is ${number(previous.score)}` : null;

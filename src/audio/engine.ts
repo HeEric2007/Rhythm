@@ -169,10 +169,10 @@ export class AudioEngine {
   }
 
   /** Returns the song time at which it paused. */
-  pause(): number {
+  pause(fadeMs = RAMP_S * 1000): number {
     if (this.pausedAt !== null) return this.pausedAt;
     const at = this.clock.at(performance.now());
-    this.release(this.voice, RAMP_S);
+    this.release(this.voice, fadeMs / 1000);
     this.voice = null;
     this.pausedAt = at;
     return at;

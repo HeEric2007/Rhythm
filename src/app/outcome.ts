@@ -2,7 +2,7 @@ import { ChartData } from '../game/chart-data.ts';
 import { chartFor } from '../game/mode.ts';
 import { recordDaily, type DailyOutcome } from '../store/daily.ts';
 import { recordRun, type Played, type Progress } from '../store/progress.ts';
-import { recordResult } from '../store/scores.ts';
+import { bestFor, recordResult } from '../store/scores.ts';
 import type { PlayResult } from '../types.ts';
 import type { Run } from './run.ts';
 import type { Song } from './song.ts';
@@ -33,10 +33,16 @@ const settled = new WeakMap<PlayResult, Outcome>();
 export function settle(song: Song, result: PlayResult, run: Run): Outcome {
   const known = settled.get(result);
   if (known) return known;
+  const outcome = run.failed ? nothing(result) : record(song, result, run);
+  settled.set(result, outcome);
+  return outcome;
+}
+
+const nothing = (result: PlayResult): Outcome => ({ isBest: false, previous: bestFor(result.trackId, result.difficulty), progress: null, daily: null });
+
+function record(song: Song, result: PlayResult, run: Run): Outcome {
   const played = playedBy(song, result, run);
   const daily = played && run.daily ? recordDaily(run.daily, result) : null;
   const progress = played && recordRun({ ...played, daily: daily?.completed });
-  const outcome = { ...recordResult(result), progress, daily };
-  settled.set(result, outcome);
-  return outcome;
+  return { ...recordResult(result), progress, daily };
 }

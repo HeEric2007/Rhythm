@@ -10,6 +10,7 @@ import { C, COLORS, fillColors } from './palette.ts';
 import { Scenery } from './scenery.ts';
 import type { ArtSource } from './scenery.ts';
 import { buildProgram, FLOATS, FRAGMENT, Space, VERTEX } from './shaders.ts';
+import type { Veil } from './veil.ts';
 
 /** How much of the page behind is covered by the highway. */
 const HIGHWAY_ALPHA = 0.97;
@@ -61,6 +62,8 @@ export class StageRenderer {
   approachMs = 600;
   hud = true;
   reducedMotion = false;
+  /** Hidden and Sudden; null = notes are seen all the way. */
+  veil: Veil | null = null;
   layout: StageLayout;
   onLayout: (() => void) | null = null;
   onContextLost: (() => void) | null = null;
@@ -463,7 +466,7 @@ export class StageRenderer {
   }
 
   private drawNotes(t: number, now: number): void {
-    const { buf: b, layout: l, data } = this;
+    const { buf: b, layout: l, data, veil } = this;
     const { times, ends, lanes, holds, state, count } = data;
     const { scale: s, noteH, noteW, receptor, dir } = l;
     const deep = l.focal > 0;
@@ -502,7 +505,8 @@ export class StageRenderer {
       const x = x0 + lane * l.lane;
       const far = Math.min(tail, l.travel);
       const alpha = holding ? 0.72 : lost ? 0.14 : 0.5;
-      if (far > near) {
+      if (veil) this.drawVeiled(veil, color, x + inset, body, near, far, alpha, deep && tail >= l.travel);
+      else if (far > near) {
         const o = this.quad(color, Space.Plane);
         b[o] = x + inset;
         b[o + 1] = dir === 1 ? receptor - far : receptor + near;
@@ -512,7 +516,8 @@ export class StageRenderer {
         // The far end of the highway is no edge: long holds come out of the dark there.
         if (deep && tail >= l.travel) b[o + 12] = 0.2;
       }
-      const show = Math.min(1, Math.max(0, (enter - tail) * fadeIn));
+      let show = Math.min(1, Math.max(0, (enter - tail) * fadeIn));
+      if (veil) show *= veil.at(tail / l.travel);
       if (show > 0) {
         // The time to let go is a circle as well. The dark one keeps the body from shining through.
         const y = receptor - dir * tail;
@@ -537,7 +542,10 @@ export class StageRenderer {
       const lost = st === NoteState.Dropped || st === NoteState.Missed;
       const x = x0 + lanes[i] * l.lane;
       const y = receptor - dir * away;
-      const alpha = (lost ? 0.28 : 1) * Math.min(1, Math.max(0, (enter - away) * fadeIn));
+      let alpha = (lost ? 0.28 : 1) * Math.min(1, Math.max(0, (enter - away) * fadeIn));
+      // What is being held is no secret any more.
+      if (veil && st !== NoteState.Holding) alpha *= veil.at(away / l.travel);
+      if (alpha === 0) continue;
       this.disc(C.Lane + lanes[i], x, y, noteW, 0, alpha);
       // A rim keeps the circle readable on any picture.
       if (!lost) this.disc(C.Rim, x, y, noteW, rim, alpha);
@@ -553,6 +561,25 @@ export class StageRenderer {
         const v = (k * 5 + lane * 3 + Math.floor(now / 420 + k / HOLD_SPARKS + lane * 0.13)) & 15;
         this.drawSpark(C.White, x0 + lane * l.lane + noteW / 2, SPARK_X[v], SPARK_Y[v], life, 0.8);
       }
+    }
+  }
+
+  /** The bar of a long note, piece by piece: what comes into sight, what is clear, what fades away. */
+  private drawVeiled(veil: Veil, color: number, x: number, width: number, near: number, far: number, alpha: number, open: boolean): void {
+    const { buf: b, layout: l } = this;
+    for (let part = 0; part < 3; part++) {
+      const from = Math.max(near, (part === 0 ? veil.near[0] : part === 1 ? veil.near[1] : veil.far[0]) * l.travel);
+      const to = Math.min(far, (part === 0 ? veil.near[1] : part === 1 ? veil.far[0] : veil.far[1]) * l.travel);
+      if (to <= from) continue;
+      const o = this.quad(color, Space.Plane);
+      b[o] = x;
+      b[o + 1] = l.dir === 1 ? l.receptor - to : l.receptor + from;
+      b[o + 2] = width;
+      b[o + 3] = to - from;
+      b[o + 11] = alpha;
+      const up = l.dir === 1 ? 12 : 13;
+      b[o + up] = open && to === far ? 0.2 : veil.at(to / l.travel);
+      b[o + 25 - up] = veil.at(from / l.travel);
     }
   }
 

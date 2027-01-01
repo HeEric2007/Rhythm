@@ -103,6 +103,25 @@ async function menus(): Promise<void> {
     await page.keyboard.press('q');
     await page.getByRole('radio', { name: /Easy/ }).waitFor();
   });
+  await step('mods are remembered, and say when a run will not count', async () => {
+    await page.getByRole('button', { name: 'Mods' }).click();
+    await page.getByRole('switch', { name: 'Sudden death' }).check();
+    await page.getByRole('switch', { name: 'No long notes' }).check();
+    await page.getByText("This won't count as a best").first().waitFor();
+    await page.screenshot({ path: `${OUT}mods.png` });
+    await page.getByRole('switch', { name: 'No long notes' }).uncheck();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('.mods-summary', { hasText: /^Sudden death$/ }).waitFor();
+  });
+  await step('a miss ends a run with sudden death', async () => {
+    await page.getByRole('button', { name: /^Play/ }).click();
+    await page.getByRole('heading', { name: 'Failed' }).waitFor({ timeout: 8000 });
+    await page.waitForTimeout(600);
+    await page.keyboard.press('q');
+    await page.getByRole('button', { name: 'Mods' }).click();
+    await page.getByRole('button', { name: 'Turn everything off' }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+  });
   await step('settings open and keep a change', async () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('switch', { name: 'Show frame rate' }).check();

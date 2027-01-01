@@ -1,7 +1,7 @@
 import { FramePacer, SongClock } from '../audio/clock.ts';
 import type { AudioEngine } from '../audio/engine.ts';
 import { HitSounds } from '../audio/hitsounds.ts';
-import type { Beatmap, Chart, Judgement, PlayResult, Settings } from '../types.ts';
+import type { Beatmap, Chart, Judgement, PlayMode, PlayResult, Settings } from '../types.ts';
 import { loadStageFont } from './atlas.ts';
 import { Autoplay } from './autoplay.ts';
 import { ChartData } from './chart-data.ts';
@@ -13,7 +13,9 @@ import type { JudgeSink } from './judge.ts';
 import { NO_INSETS } from './layout.ts';
 import type { Insets } from './layout.ts';
 import type { ArtSource } from './scenery.ts';
+import { PLAIN } from './mode.ts';
 import { StageRenderer } from './renderer.ts';
+import { veilFor } from './veil.ts';
 
 const LEAD_IN_MS = 1800;
 /** Even songs whose first note is late get a moment before the music. */
@@ -24,6 +26,7 @@ const END_FADE_MS = 600;
 const FADE_IN_MS = 300;
 /** The highway glides back to where the countdown starts. */
 const REWIND_MS = 350;
+const FAIL_FADE_MS = 700;
 /** Autoplay sounds are scheduled this far ahead, so that they are exactly on time. */
 const LOOKAHEAD_MS = 120;
 /** Losing a shorter combo is not worth a sound. */
@@ -41,6 +44,8 @@ export interface GameSessionOptions {
   beatmap: Beatmap;
   settings: Settings;
   trackId: string;
+  /** What was changed; `chart` has the changed notes already. */
+  mode?: PlayMode;
   autoplay?: boolean;
   /** Run without audio, from performance.now(). */
   silent?: boolean;
@@ -53,6 +58,8 @@ export interface GameSessionOptions {
   /** False hides score, combo and timing bar. Default true. */
   hud?: boolean;
   onEnd(result: PlayResult): void;
+  /** The run is lost: the session has stopped and waits for restart() or playOn(). */
+  onFail?(): void;
   /** The session has paused itself (hidden tab, lost focus, audio interrupted). */
   onPauseRequest(): void;
 }
@@ -77,6 +84,7 @@ export class GameSession implements JudgeSink {
   private phase: Phase = 'idle';
   private readonly options: GameSessionOptions;
   private settings: Settings;
+  private readonly mode: PlayMode;
   private readonly data: ChartData;
   private readonly judge: Judge;
   private readonly renderer: StageRenderer;
@@ -98,6 +106,9 @@ export class GameSession implements JudgeSink {
   private soundNext = 0;
   private endAt = 0;
   private fading = false;
+  /** One miss ends the run. */
+  private fragile = false;
+  private lost = false;
   private stoppedAt = 0;
 
   private lastFrame = 0;
@@ -110,6 +121,7 @@ export class GameSession implements JudgeSink {
     const { canvas, touchTarget, chart, beatmap, settings } = options;
     this.options = options;
     this.settings = { ...settings };
+    this.mode = options.mode ?? PLAIN;
     this.data = new ChartData(chart);
     this.judge = new Judge(this.data, this);
     this.autoplay = options.autoplay ? new Autoplay(this.data, this.judge) : null;
@@ -121,6 +133,7 @@ export class GameSession implements JudgeSink {
     this.renderer.hud = options.hud ?? true;
     this.renderer.reducedMotion = options.reducedMotion;
     this.renderer.approachMs = settings.approachMs;
+    this.renderer.veil = veilFor(this.mode.mods);
     this.renderer.onLayout = this.onLayout;
     this.renderer.onContextLost = () => {
       if (!this.autoplay) this.interrupt();
@@ -175,9 +188,18 @@ export class GameSession implements JudgeSink {
   }
 
   pause(): void {
-    if (this.phase !== 'playing') return;
+    if (this.phase === 'playing') this.halt();
+  }
+
+  /** After failing: carry on from here, and never fail again in this run. */
+  playOn(): void {
+    this.fragile = false;
+    this.resume();
+  }
+
+  private halt(fadeMs?: number): void {
     this.phase = 'paused';
-    this.engine?.pause();
+    this.engine?.pause(fadeMs);
     this.stoppedAt = performance.now();
     this.judge.suspend(this.frontier - this.settings.audioOffsetMs);
     if (this.input) {
@@ -269,6 +291,7 @@ export class GameSession implements JudgeSink {
   // ----------------------------------------------------------- judge events
 
   onJudge(judgement: Judgement, lane: number, error: number, tail: boolean): void {
+    if (judgement === 4 && this.fragile) this.lost = true;
     this.renderer.judged(judgement, lane, error, tail, performance.now());
     if (!this.sounds || judgement === 4) return;
     if (tail) this.sounds.tail(lane);
@@ -323,6 +346,12 @@ export class GameSession implements JudgeSink {
       this.frontier = song;
       this.countdown = null;
     }
+    if (this.lost) {
+      this.lost = false;
+      this.halt(FAIL_FADE_MS);
+      this.options.onFail?.();
+      return;
+    }
     if (this.engine && !this.fading && song >= this.endAt - END_FADE_MS) {
       this.fading = true;
       this.engine.stop(END_FADE_MS);
@@ -369,6 +398,8 @@ export class GameSession implements JudgeSink {
     this.soundNext = 0;
     this.countdown = null;
     this.fading = false;
+    this.fragile = !this.autoplay && this.mode.mods.includes('suddendeath');
+    this.lost = false;
     const first = this.data.count ? this.data.times[0] : 0;
     const lead = Math.max(MIN_LEAD_MS, Math.max(LEAD_IN_MS, this.settings.approachMs + MIN_LEAD_MS) - first);
     this.song = -lead;

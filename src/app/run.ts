@@ -9,4 +9,14 @@ export interface Run {
   daily?: string;
   /** Ids of the tracks that follow this one. */
   queue?: string[];
+  /** The player failed and kept playing: the run counts for nothing. */
+  failed?: boolean;
+}
+
+export const newSeed = (): number => Math.floor(Math.random() * 0x100000000);
+
+/** The same once more. Random lanes are drawn again, except in the daily challenge. */
+export function anew({ failed: _failed, ...run }: Run): Run {
+  if (run.daily || !run.mode?.mods.includes('random')) return run;
+  return { ...run, mode: { ...run.mode, seed: newSeed() } };
 }

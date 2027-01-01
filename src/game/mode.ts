@@ -1,6 +1,7 @@
 import { tuneChart } from '../analysis/tune.ts';
 import { MODS } from '../types.ts';
 import type { Beatmap, Chart, ChartTune, DifficultyId, ModId, PlayMode } from '../types.ts';
+import { applyMods } from './mods.ts';
 
 export const MIN_RATE = 0.5;
 export const MAX_RATE = 1.5;
@@ -9,9 +10,9 @@ export const PLAIN: Readonly<PlayMode> = Object.freeze({ mods: [], rate: 1, seed
 
 export const MOD_INFO: Record<ModId, { name: string; about: string }> = {
   hidden: { name: 'Hidden', about: 'Notes fade out before they reach you.' },
-  sudden: { name: 'Sudden', about: 'Notes appear late.' },
+  sudden: { name: 'Sudden', about: 'Notes appear late, when they are already close.' },
   mirror: { name: 'Mirror', about: 'Left and right are swapped.' },
-  random: { name: 'Random lanes', about: 'The lanes are shuffled every time.' },
+  random: { name: 'Random lanes', about: 'The lanes are shuffled, in a new way each time.' },
   nolongs: { name: 'No long notes', about: 'Every long note becomes a single hit.' },
   suddendeath: { name: 'Sudden death', about: 'One miss ends the song.' },
 };
@@ -21,6 +22,17 @@ export const isPlain = (mode: PlayMode): boolean => !mode.mods.length && mode.ra
 /** Only runs that are at least as hard as the chart itself can be compared with each other. */
 export const countsAsBest = (mode?: PlayMode): boolean =>
   !mode || (mode.rate >= 1 && !mode.tune && !mode.mods.includes('nolongs'));
+
+/** Why a run can't become a best, or null when it can. */
+export function whyNotBest(mode?: PlayMode): string | null {
+  if (!mode || countsAsBest(mode)) return null;
+  const reasons = [
+    mode.rate < 1 && 'the song is slower',
+    mode.mods.includes('nolongs') && 'there are no long notes',
+    mode.tune && 'the chart was changed',
+  ].filter((r) => r);
+  return `This won't count as a best, because ${reasons.join(' and ')}.`;
+}
 
 /** Short names of everything that was changed, e.g. ['Hidden', '1.25x song']. */
 export function modeLabels(mode: PlayMode): string[] {
@@ -55,5 +67,6 @@ export function sanitizeMode(raw: unknown): PlayMode {
 
 /** The chart a run is played with. Its times are always those of the unchanged song. */
 export function chartFor(beatmap: Beatmap, difficulty: DifficultyId, mode: PlayMode = PLAIN): Chart {
-  return mode.tune ? tuneChart(beatmap, difficulty, mode.tune) : beatmap.charts[difficulty];
+  const chart = mode.tune ? tuneChart(beatmap, difficulty, mode.tune) : beatmap.charts[difficulty];
+  return applyMods(chart, mode.mods, mode.seed);
 }

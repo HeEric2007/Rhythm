@@ -1,0 +1,17 @@
+/* ---------- Mods ---------- */
+.mod { display: flex; gap: var(--s-16); padding-block: var(--s-4); }
+.mod > span { display: flex; flex-direction: column; }
+.mods-summary { margin-top: calc(var(--s-12) * -1); color: var(--muted); }
+.mods-summary b { color: var(--amber); font-weight: 650; }
+
+/* So that the buttons fit into one line on a phone. */
+.song-option > :empty { display: none; }
+
+.play-info .play-mods { margin-top: var(--s-4); color: var(--amber); font-weight: 650; }
+/* On phones there is only room for what was changed. */
+@media (max-width: 599px) {
+  .play-info:has(.play-mods) { display: flex; left: calc(var(--s-16) + var(--safe-left)); top: calc(3.25rem + var(--safe-top)); max-width: 46vw; pointer-events: none; }
+  .play-info:has(.play-mods) > :not(.play-mods) { display: none; }
+}
+
+.pause p { color: var(--muted); }
