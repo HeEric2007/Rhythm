@@ -85,7 +85,7 @@ export function addRun(p: Progress, { result, notes, stars, ms, daily = false }:
 }
 
 /** Results from before there were levels do not say what the chart was like, so typical values stand in. */
-const TYPICAL: Record<DifficultyId, { stars: number; nps: number }> = {
+export const TYPICAL: Record<DifficultyId, { stars: number; nps: number }> = {
   easy: { stars: 1, nps: 2.3 },
   normal: { stars: 1.8, nps: 4.5 },
   hard: { stars: 2.7, nps: 6.8 },

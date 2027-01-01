@@ -9,8 +9,6 @@
 [data-motion='reduced'] .level-track i { animation: none; }
 
 .profile { min-height: 100dvh; max-width: calc(var(--content) + 2 * var(--margin)); margin-inline: auto; display: flex; flex-direction: column; gap: var(--s-40); padding: calc(var(--s-12) + var(--safe-top)) calc(var(--margin) + var(--safe-right)) calc(var(--s-64) + var(--safe-bottom)) calc(var(--margin) + var(--safe-left)); }
-.profile h1 { font-size: clamp(2.5rem, 2rem + 3vw, 4rem); font-weight: 820; font-stretch: 125%; }
-.profile-level { display: grid; gap: var(--s-16); max-width: 36rem; }
 .profile-panes { display: grid; gap: var(--s-40) var(--s-64); }
 .profile-panes > * { min-width: 0; }
 .totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-24); }

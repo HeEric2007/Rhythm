@@ -104,7 +104,9 @@ A health bar can be switched on in Settings, then Play. Runs made easier never r
 
 ### Reasons to come back
 
-- **Levels and achievements:** the "Level" button on the home screen opens your totals, grades and accuracy over time.
+- **Your profile:** a picture, a banner, a color and a line about you, with your best scores below. Choose which ones to show,
+  and share it all as a picture.
+- **Levels and achievements:** your totals, grades and accuracy over time are on your profile too.
 - **Things to earn:** three themes, two note shapes and two hit effects. Everything else is free from the start.
 - **Daily challenge:** one of your songs with a surprise mod, new every day.
 - **Playlists:** mark favorites, sort songs into playlists and play them back to back.

@@ -6,9 +6,12 @@ import { fileName, makeChartFile, type SharedChart } from '../store/chart-file.t
 import { baseId } from '../store/track-id.ts';
 import { getTune } from '../store/tunes.ts';
 import type { PlayResult } from '../types.ts';
+import { pictureOf } from '../store/own-pictures.ts';
+import { bestScores, DEFAULT_NAME, getProfile, shownScores } from '../store/profile.ts';
 import { button, openDialog } from '../ui/controls.ts';
 import { loadArt } from '../ui/cover.ts';
 import { h, number, percent, time } from '../ui/dom.ts';
+import { drawProfileCard } from '../ui/profilecard.ts';
 import { drawScoreCard } from '../ui/scorecard.ts';
 import { DIFFICULTY_NAME } from './song.ts';
 import { tuneText } from './tune.ts';
@@ -32,15 +35,26 @@ function shareButtons(making: Promise<File>, save: string): HTMLElement {
   return h('div', { class: 'stack-8' }, row, status);
 }
 
+async function pictureFile(canvas: HTMLCanvasElement, name: string): Promise<File> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error("This browser can't make the picture.");
+  return new File([blob], `${fileName(name)}.png`, { type: 'image/png' });
+}
+
+export function openShareProfile(level: number): void {
+  const me = getProfile();
+  const name = me.name || DEFAULT_NAME;
+  const scores = shownScores(bestScores(), me);
+  const canvas = h('canvas', { class: 'score-card', width: '1200', height: '630', role: 'img', 'aria-label': `Profile of ${name}, level ${level}` });
+  const making = drawProfileCard(canvas, { name, about: me.about, accent: me.accent, picture: pictureOf(me, 'picture'), banner: pictureOf(me, 'banner'), level, scores }).then(() => pictureFile(canvas, `${name} Rhythm`));
+  openDialog('Share your profile', [canvas, shareButtons(making, 'Save picture')], { class: 'dialog-small share' });
+}
+
 export function openShareScore({ meta, beatmap }: Song, result: PlayResult, run: Run): void {
   const canvas = h('canvas', { class: 'score-card', width: '1200', height: '630', role: 'img', 'aria-label': `${meta.title}, ${DIFFICULTY_NAME[result.difficulty]}: grade ${result.grade}, ${number(result.score)} points, ${percent(result.accuracy)} accuracy` });
   const making = loadArt(meta, beatmap.energy)
     .then((art) => drawScoreCard(canvas, { meta, chart: DIFFICULTY_NAME[result.difficulty], result, daily: !!run.daily, art }))
-    .then(() => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png')))
-    .then((blob) => {
-      if (!blob) throw new Error("This browser can't make the picture.");
-      return new File([blob], `${fileName(`${meta.title} ${result.grade}`)}.png`, { type: 'image/png' });
-    });
+    .then(() => pictureFile(canvas, `${meta.title} ${result.grade}`));
   openDialog('Share your score', [canvas, shareButtons(making, 'Save picture')], { class: 'dialog-small share' });
 }
 

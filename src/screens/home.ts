@@ -8,6 +8,8 @@ import { levelAt } from '../game/xp.ts';
 import { CHART_FILE, readChartFile, type SharedChart } from '../store/chart-file.ts';
 import { listTracks } from '../store/library.ts';
 import { lookOf } from '../store/looks.ts';
+import { pictureOf } from '../store/own-pictures.ts';
+import { getProfile } from '../store/profile.ts';
 import { getProgress } from '../store/progress.ts';
 import { dailyFor, untilMidnight } from '../store/daily.ts';
 import { recentResults } from '../store/scores.ts';
@@ -17,6 +19,7 @@ import { parseVideoId } from '../store/youtube.ts';
 import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
 import { h } from '../ui/dom.ts';
+import { portrait } from '../ui/portraits.ts';
 import { downloadLink, installScreen, PLATFORM_NAME } from './install.ts';
 import { dailyCard } from './daily.ts';
 import { libraryPanel } from './library.ts';
@@ -196,7 +199,9 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     notice.hidden = false;
   }
 
-  const profile = button(`Level ${levelAt(getProgress().xp).level}`, () => go(profileScreen()), { kind: 'quiet' });
+  const me = getProfile();
+  const profile = button(`Level ${levelAt(getProgress().xp).level}`, () => go(profileScreen()), { kind: 'quiet', class: 'profile-button' });
+  profile.prepend(portrait({ picture: pictureOf(me, 'picture'), accent: me.accent }, 32));
   profile.append(h('span', { class: 'sr-only' }, ', your profile'));
 
   const canvas = h('canvas', { 'aria-hidden': 'true' });

@@ -1,14 +1,22 @@
 import { go, type Screen } from '../app/nav.ts';
+import { demoBeatmap } from '../app/song.ts';
 import { GRADES } from '../game/judge.ts';
 import { levelAt } from '../game/xp.ts';
 import { ACHIEVEMENTS, isEarned } from '../store/achievements.ts';
+import { listTracks } from '../store/library.ts';
+import { pictureOf } from '../store/own-pictures.ts';
+import { bestScores, DEFAULT_NAME, getProfile, shownScores } from '../store/profile.ts';
 import { getProgress, type Progress } from '../store/progress.ts';
+import { rememberLibrary } from '../store/song-facts.ts';
 import { KIND_NAME, needOf, UNLOCKS } from '../store/unlocks.ts';
 import { button } from '../ui/controls.ts';
 import { h, number } from '../ui/dom.ts';
-import { levelBar } from '../ui/level.ts';
 import { accuracyChart } from '../ui/linechart.ts';
+import { playerHead, scoreTiles } from '../ui/player.ts';
+import { chooseScores, tileOf } from './best-scores.ts';
+import { editProfile } from './edit-profile.ts';
 import { homeScreen } from './home.ts';
+import { openShareProfile } from './share.ts';
 
 const duration = (ms: number): string => {
   const minutes = Math.round(ms / 60_000);
@@ -19,14 +27,49 @@ export function profileScreen(): Screen {
   const p = getProgress();
   const back = (): void => go(homeScreen());
   const chart = p.history.length ? accuracyChart(p.history) : null;
+  const top = h('div', { class: 'profile-top' });
+  const bests = h('section', { class: 'stack-16', 'aria-labelledby': 'bests-title' });
+  let alive = true;
+
+  function paintTop(): void {
+    const me = getProfile();
+    const { level, into, need } = levelAt(p.xp);
+    top.replaceChildren(
+      playerHead(
+        { name: me.name || DEFAULT_NAME, about: me.about, accent: me.accent, picture: pictureOf(me, 'picture'), banner: pictureOf(me, 'banner'), level, share: into / need },
+        'h1',
+        h('p', { class: 'hint num' }, p.plays ? `Level ${level}, ${number(need - into)} XP to level ${level + 1}` : 'Finish a song to earn your first XP'),
+      ),
+    );
+  }
+
+  async function paintBests(): Promise<void> {
+    const entries = await listTracks();
+    const { energy } = await demoBeatmap();
+    if (!alive) return;
+    rememberLibrary(entries);
+    const saved = new Map(entries.map((e) => [e.meta.id, e.energy]));
+    const all = bestScores();
+    const tiles = shownScores(all, getProfile()).map((s) => {
+      const id = s.result.trackId;
+      const open = id === 'demo' ? () => go(homeScreen({ source: { kind: 'demo' } })) : saved.has(id) ? () => go(homeScreen({ source: { kind: 'saved', id } })) : undefined;
+      return tileOf(s, id === 'demo' ? energy : (saved.get(id) ?? []), open);
+    });
+    const choose = button('Choose scores', () => chooseScores(all, () => void paintBests()), { kind: 'quiet' });
+    bests.replaceChildren(
+      h('div', { class: 'section-head' }, h('h2', { id: 'bests-title' }, 'Best scores'), all.length ? choose : ''),
+      tiles.length ? scoreTiles(tiles, 'Best scores') : h('p', { class: 'muted' }, all.length ? 'You have taken out every score. Choose the ones you are proud of.' : 'Your best runs will stand here. Play a song to get the first one.'),
+    );
+  }
+
   const fact = (label: string, value: string): HTMLElement => h('div', null, h('dt', null, label), h('dd', null, value));
 
   const el = h(
     'main',
     { class: 'profile' },
-    h('header', { class: 'bar' }, button('Back', back, { kind: 'quiet', hint: 'Esc' })),
-    h('section', { class: 'profile-level' }, h('h1', { class: 'num' }, `Level ${levelAt(p.xp).level}`), levelBar(p.xp)),
-    p.plays ? null : h('p', { class: 'lede' }, 'Finish a song to earn your first XP.'),
+    h('header', { class: 'bar' }, button('Back', back, { kind: 'quiet', hint: 'Esc' }), h('div', { class: 'bar-end' }, button('Share', () => openShareProfile(levelAt(p.xp).level), { kind: 'quiet' }), button('Edit profile', () => editProfile(paintTop), { kind: 'quiet' }))),
+    top,
+    bests,
     h(
       'div',
       { class: 'profile-panes' },
@@ -51,9 +94,12 @@ export function profileScreen(): Screen {
     el,
     enter() {
       document.title = 'Your profile · Rhythm';
+      paintTop();
+      void paintBests();
       window.addEventListener('keydown', onKey);
     },
     leave() {
+      alive = false;
       window.removeEventListener('keydown', onKey);
       chart?.destroy();
     },

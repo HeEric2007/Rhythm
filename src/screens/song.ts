@@ -9,6 +9,7 @@ import { chartMap } from '../ui/chartmap.ts';
 import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
 import { h, keyName, percent, time } from '../ui/dom.ts';
+import { DIFFICULTY_NAME } from '../ui/player.ts';
 import { homeScreen } from './home.ts';
 import { keepControls } from './keep.ts';
 import { modsControl } from './mods.ts';
@@ -18,7 +19,7 @@ import { watchControl } from './replay.ts';
 import { openSettings, speedSlider } from './settings.ts';
 import { tuneControl } from './tune.ts';
 
-export const DIFFICULTY_NAME: Record<DifficultyId, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
+export { DIFFICULTY_NAME };
 
 const LAST = 'rhythm.difficulty';
 

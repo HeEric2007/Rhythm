@@ -7,6 +7,7 @@ import './styles/progress.css';
 import './styles/library.css';
 import './styles/gameplay.css';
 import './styles/look.css';
+import './styles/profile.css';
 import { go, mountNav, setMotionOverride } from './app/nav.ts';
 import { ON_SITE } from './app/platform.ts';
 import { homeScreen } from './screens/home.ts';

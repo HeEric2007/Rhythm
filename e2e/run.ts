@@ -241,6 +241,19 @@ async function wholeSong(): Promise<void> {
     await page.screenshot({ path: `${OUT}song-replay.png` });
     await page.goto(BASE);
   });
+  await step('the profile has the best run on it, and takes a name and a look', async () => {
+    await page.getByRole('button', { name: /your profile/ }).click();
+    await page.locator('.tile', { hasText: 'Test Song' }).waitFor();
+    await page.getByRole('button', { name: 'Edit profile' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit profile' });
+    await dialog.getByLabel('Name').fill('Mika');
+    await dialog.getByRole('button', { name: 'Ghost' }).click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('heading', { name: 'Mika' }).waitFor();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}profile.png` });
+    await page.goto(BASE);
+  });
   await step('a shared chart becomes a song of its own', async () => {
     await page.locator('.track', { hasText: 'Test Song' }).click();
     await page.getByRole('button', { name: 'Change the chart' }).click();

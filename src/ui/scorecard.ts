@@ -6,23 +6,23 @@ import { isShared } from '../store/track-id.ts';
 import { JUDGEMENTS, type PlayResult, type TrackMeta } from '../types.ts';
 import { number, percent } from './dom.ts';
 
-const W = 1200;
-const H = 630;
-const EDGE = 64;
+export const W = 1200;
+export const H = 630;
+export const EDGE = 64;
 const COVER = { w: 320, h: 180, x: W - EDGE - 320, y: EDGE };
 
-const TEXT = '#eef3ff';
-const MUTED = '#b4bfdc';
-const ICE = '#dfe9ff';
-const AMBER = '#ffb938';
+export const TEXT = '#eef3ff';
+export const MUTED = '#b4bfdc';
+export const ICE = '#dfe9ff';
+export const AMBER = '#ffb938';
 const GROUND = '13 18 32';
 
-const font = (px: number, weight = 650, wide = false): string => `${weight} ${wide ? 'expanded ' : ''}${px}px ${FONT_FAMILY}`;
+export const font = (px: number, weight = 650, wide = false): string => `${weight} ${wide ? 'expanded ' : ''}${px}px ${FONT_FAMILY}`;
 
 const sizeOf = (art: ArtSource): [number, number] => (art instanceof HTMLImageElement ? [art.naturalWidth, art.naturalHeight] : [art.width, art.height]) as [number, number];
 
 /** Fills the box like `object-fit: cover`. */
-function cover(g: CanvasRenderingContext2D, art: ArtSource, x: number, y: number, w: number, h: number): void {
+export function cover(g: CanvasRenderingContext2D, art: ArtSource, x: number, y: number, w: number, h: number): void {
   const [aw, ah] = sizeOf(art);
   const scale = Math.max(w / aw, h / ah);
   g.drawImage(art, (aw - w / scale) / 2, (ah - h / scale) / 2, w / scale, h / scale, x, y, w, h);
@@ -47,7 +47,7 @@ function blurred(art: ArtSource): HTMLCanvasElement {
   return from;
 }
 
-function fitted(g: CanvasRenderingContext2D, text: string, width: number): string {
+export function fitted(g: CanvasRenderingContext2D, text: string, width: number): string {
   if (g.measureText(text).width <= width) return text;
   const letters = [...text];
   while (letters.length && g.measureText(`${letters.join('')}…`).width > width) letters.pop();

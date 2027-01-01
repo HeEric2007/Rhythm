@@ -70,6 +70,9 @@ export function bestFor(trackId: string, difficulty: DifficultyId): PlayResult |
   return r ? restore(r) : null;
 }
 
+/** The best run on every chart. */
+export const bestResults = (): PlayResult[] => Object.values(load().best).map(restore);
+
 /** Latest plays, newest first (at most 50 are kept). */
 export function recentResults(limit = MAX_RECENT): PlayResult[] {
   return load().recent.slice(0, limit).map(restore);

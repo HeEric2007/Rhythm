@@ -5,6 +5,7 @@ import { recordDaily, type DailyOutcome } from '../store/daily.ts';
 import { recordRun, type Played, type Progress } from '../store/progress.ts';
 import { saveReplay } from '../store/replays.ts';
 import { bestFor, recordResult } from '../store/scores.ts';
+import { rememberSong } from '../store/song-facts.ts';
 import type { PlayResult } from '../types.ts';
 import type { Run } from './run.ts';
 import type { Song } from './song.ts';
@@ -50,6 +51,7 @@ function record(song: Song, result: PlayResult, run: Run): Outcome {
   const progress = played && recordRun({ ...played, daily: daily?.completed });
   const score = recordResult(result);
   const { trackId, difficulty } = result;
+  if (score.isBest) rememberSong(song.meta, song.beatmap);
   if (run.record && score.isBest) void saveGhost(trackId, difficulty, song.beatmap, run.record.scores);
   return { ...score, progress, daily };
 }
