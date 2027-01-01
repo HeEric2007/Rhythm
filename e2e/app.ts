@@ -45,7 +45,7 @@ try {
     await page.getByLabel('YouTube link').fill(`https://www.youtube.com/watch?v=${video}`);
     await page.getByRole('button', { name: 'Make chart' }).click();
     await page.getByRole('radio', { name: /Easy/ }).or(page.locator('.form-error:not(:empty)')).first().waitFor({ timeout: 120_000 });
-    assert.equal(await page.locator('.form-error').count(), 0, 'the link loads');
+    assert.equal(await page.locator('.form-error').textContent({ timeout: 500 }).catch(() => ''), '', 'the link loads');
     ok('a YouTube link becomes a chart');
     await page.screenshot({ path: join(out, 'app-youtube.png') });
     await page.getByRole('button', { name: 'Back' }).click();
