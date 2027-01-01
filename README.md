@@ -17,6 +17,14 @@ difficulties, and puts you on a 3D stage with the song's artwork on the video wa
 | --- | --- | --- |
 | ![Home screen with a field for a YouTube link](docs/images/home.jpg) | ![Song screen with four difficulties](docs/images/song.jpg) | ![Note shapes in the settings, with a live stage](docs/images/look.jpg) |
 
+### Play it with friends
+
+| One code, and everyone is in | Every score, live | Who won? |
+| --- | --- | --- |
+| ![A party of four with the code to join it](docs/images/lobby.jpg) | ![Playing with the scores of four friends at the side](docs/images/party.jpg) | ![The winners on a podium](docs/images/podium.jpg) |
+
+### Your stage, your way
+
 | Neon city, diamonds and fireworks | Space, arrows and ripples |
 | --- | --- |
 | ![The stage in a neon city at sunset](docs/images/city.jpg) | ![The stage above a planet](docs/images/space.jpg) |
@@ -63,7 +71,8 @@ The same steps with pictures are in **[the guide](https://heeric2007.github.io/R
 ### Good to know
 
 - Songs, scores and settings stay on your computer. The app goes online only to load the songs you paste and to
-  look for updates on GitHub. Leaderboards are up to you: nothing is sent before you choose a name and go online.
+  look for updates on GitHub. Playing with friends and leaderboards are up to you: nothing about you is sent before you
+  choose a name and go online.
 - It keeps its YouTube downloader (yt-dlp) up to date by itself.
 - When there is a new Rhythm, the home screen says so. Click Update and it starts again as the new version, about a second later. Once in
   a while an update needs the whole app again, and then the notice leads you there.
@@ -103,6 +112,16 @@ On the song screen:
 
 While you play, a small number shows how far you are ahead of your best run, and a long combo lights up the stage.
 A health bar can be switched on in Settings, then Play. Runs made easier never replace your best score.
+
+### Play together
+
+Click **Play together**, start a party and send your friends the code. Up to eight can join, and it's free.
+
+- The host picks a YouTube link or the demo song. Everyone's own app gets the song, and the music starts for all at the same moment.
+- Everyone picks their own difficulty: a perfect run is worth 1,000,000 points on each.
+- You see all scores while you play, then the podium, and wins add up over the evening.
+
+Friends without the app can join from the invite link in their browser, for the demo song.
 
 ### Leaderboards
 
@@ -157,7 +176,9 @@ For production: `npm run build && npm start`, which serves on port 4173.
 3. `src/audio/clock.ts` turns the audio clock, which moves in steps, into an even song time.
 4. `src/game/` judges key presses by their own timestamps, not by frame, so accuracy does not depend
    on the frame rate. The highway, notes and score are one WebGL draw call.
-5. `src/screens/` and `src/ui/` are the menus. [docs/DESIGN.md](docs/DESIGN.md) explains the design,
+5. `online/` is the server for parties and leaderboards. In a party, every computer measures its clock against the server's, so
+   all of them start the song at the same moment.
+6. `src/screens/` and `src/ui/` are the menus. [docs/DESIGN.md](docs/DESIGN.md) explains the design,
    [docs/MAPPING.md](docs/MAPPING.md) how charts are made and which maps they learned from.
 
 ## Check it
@@ -170,6 +191,7 @@ npm run app                          # the desktop app, from the code
 npm run app:build && npm run test:app   # also updates it from a pretended release
 npm run site:build && npm run test:site
 npm run test:online                  # the online server, on this computer
+npm run test:party                   # plays a party in Chrome
 ```
 
 ## Publish
