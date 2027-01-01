@@ -23,7 +23,8 @@ export function slider(opts: {
   onInput: (v: number) => void;
 }): { el: HTMLElement; set(v: number): void } {
   const out = h('output', { class: 'num' }, opts.format(opts.value));
-  const input = h('input', { type: 'range', min: opts.min, max: opts.max, step: opts.step, value: String(opts.value) });
+  // A label belongs to the first control inside it, and that is the output.
+  const input = h('input', { type: 'range', 'aria-label': opts.label, min: opts.min, max: opts.max, step: opts.step, value: String(opts.value) });
   const paint = (): void => {
     const v = Number(input.value);
     out.textContent = opts.format(v);
