@@ -9,3 +9,7 @@ docs
 e2e
 node_modules
 tests
+dist-app
+dist-site
+release
+build

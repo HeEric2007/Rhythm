@@ -81,12 +81,17 @@ export function findYtdlp(root = PROJECT_ROOT): string | null {
 export const NOT_CONFIGURED_MESSAGE =
   'YouTube links are not set up on this server yet. Run "npm run setup", or play a file from your device.';
 
+/** Inside the desktop app this server belongs to the player. */
+const DESKTOP = 'electron' in process.versions;
+
 const MESSAGES = {
   live: "Live streams and premieres can't be turned into a stage. Try a finished video.",
-  bot: 'YouTube is asking this server to prove it is not a bot. Try again later, or play a file from your device.',
-  rate: 'YouTube is limiting requests from this server. Try again in a few minutes.',
-  network: "The server can't reach YouTube right now. Try again in a moment.",
-  outdated: 'YouTube changed something and the downloader needs an update. Run "npm run setup -- --force".',
+  bot: 'YouTube wants proof that this is not a bot. Try again later, or play a file from your device.',
+  rate: 'YouTube is limiting requests right now. Try again in a few minutes.',
+  network: DESKTOP ? "YouTube can't be reached. Check your internet connection and try again." : "The server can't reach YouTube right now. Try again in a moment.",
+  outdated: DESKTOP
+    ? 'YouTube changed something. Rhythm updates its downloader when it starts, so close it, open it again and retry in a minute.'
+    : 'YouTube changed something and the downloader needs an update. Run "npm run setup -- --force".',
   unknown: "The song couldn't be downloaded. Try again, or pick another video.",
 };
 
@@ -105,7 +110,7 @@ const STDERR_RULES: [RegExp, TrackErrorCode, string][] = [
   [
     /(in|from) your (country|location|region)|geo.?restrict|blocked it (in|on)/i,
     'unavailable',
-    "This video isn't available in the server's country. Try another upload of the song.",
+    DESKTOP ? "This video isn't available in your country. Try another upload of the song." : "This video isn't available in the server's country. Try another upload of the song.",
   ],
   [/DRM/, 'unavailable', "This video is copy-protected and can't be loaded."],
   [
@@ -197,7 +202,8 @@ function run(file: string, args: string[], { signal, stallMs, onLine }: RunOptio
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
       windowsHide: true,
-      env: { ...process.env, PYTHONUTF8: '1' },
+      // yt-dlp runs YouTube's player code with Node, which the desktop app has inside its own program.
+      env: { ...process.env, PYTHONUTF8: '1', ...(DESKTOP && { ELECTRON_RUN_AS_NODE: '1' }) },
     });
 
     let failure: unknown;
@@ -334,9 +340,11 @@ export async function fetchTrack(id: string, options: FetchOptions): Promise<Fet
 const tooBig = (maxDurationS: number) =>
   new FetchError('too_long', `This video's audio is too large. Try one under ${minutes(maxDurationS)}.`);
 
-/** Safari can't be relied on to decode Opus/WebM, so everything ends up as AAC. */
+/** Safari can't be relied on to decode Opus/WebM, so everything ends up as AAC where that is possible. */
 async function transcode(input: string, output: string, signal: AbortSignal): Promise<string> {
   const ffmpeg = onPath('ffmpeg');
+  // The app's own browser can play every format YouTube has.
+  if (!ffmpeg && DESKTOP) return input;
   if (!ffmpeg) {
     throw new FetchError('not_configured', 'This video has no AAC audio, and converting it needs ffmpeg on the server.');
   }

@@ -1,6 +1,6 @@
 {
   "name": "rhythm",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,10 +14,16 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node e2e/run.ts",
-    "demo-chart": "node scripts/demo-chart.ts"
+    "demo-chart": "node scripts/demo-chart.ts",
+    "app:build": "npm run build && vite build --config vite.desktop.ts && node scripts/bundle-ytdlp.ts",
+    "app": "npm run app:build && electron .",
+    "app:pack": "npm run app:build && electron-builder",
+    "test:app": "node e2e/app.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
@@ -25,5 +31,13 @@
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.2"
-  }
+  },
+  "description": "Play any song as a four-lane rhythm game",
+  "author": "HeEric2007",
+  "homepage": "https://heeric2007.github.io/Rhythm/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HeEric2007/Rhythm.git"
+  },
+  "main": "dist-app/main.js"
 }

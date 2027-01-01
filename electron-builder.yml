@@ -1,0 +1,47 @@
+appId: io.github.heeric2007.rhythm
+productName: Rhythm
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - dist-app/**
+  - package.json
+  - '!node_modules'
+extraResources:
+  - from: build/ytdlp
+    to: ytdlp
+  - THIRD-PARTY.md
+electronLanguages: [en]
+publish: null
+mac:
+  category: public.app-category.music-games
+  # One download for every Mac, so nobody has to know which chip they have.
+  target:
+    - target: dmg
+      arch: universal
+  # No Apple developer account: signed without an identity, which is what Apple chips need to run it at all.
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  darkModeSupport: true
+dmg:
+  artifactName: Rhythm-Mac.${ext}
+  title: Rhythm
+  background: build/dmg.png
+  iconSize: 112
+  window: { width: 600, height: 420 }
+  contents:
+    - { x: 150, y: 190, type: file }
+    - { x: 450, y: 190, type: link, path: /Applications }
+win:
+  target:
+    - target: nsis
+      arch: x64
+nsis:
+  artifactName: Rhythm-Windows.${ext}
+  # Installs for this user without questions or admin rights, then opens the game.
+  oneClick: true
+  perMachine: false
+  runAfterFinish: true
+  createDesktopShortcut: true
