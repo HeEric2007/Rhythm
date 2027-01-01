@@ -1,4 +1,4 @@
-import { DEFAULT_COLORS } from '../store/colors.ts';
+import { DEFAULT_COLORS, THEMES, usesTheme } from '../store/colors.ts';
 import { getSettings, updateSettings } from '../store/settings.ts';
 import type { StageColors } from '../types.ts';
 import { button, swatch, toggle } from '../ui/controls.ts';
@@ -8,9 +8,23 @@ const JUDGEMENTS = ['Perfect', 'Great', 'Good', 'OK', 'Miss'];
 
 /** Every change is saved at once, and the stage behind the dialog follows. */
 export function colorControls(): HTMLElement {
-  const root = h('div', { class: 'stack-24' });
+  const own = h('div', { class: 'stack-24' });
+  const themes = THEMES.map(({ name, colors }) => {
+    const dots = colors.lanes.map((lane) => h('i', { style: { background: lane } }));
+    const b = h('button', { type: 'button', class: 'theme', style: { '--floor': colors.floor } }, h('span', { class: 'theme-dots', 'aria-hidden': 'true' }, dots), h('span', null, name));
+    b.addEventListener('click', () => {
+      change(colors);
+      build();
+    });
+    return b;
+  });
   const change = (patch: Partial<StageColors>): void => {
     updateSettings({ colors: { ...getSettings().colors, ...patch } });
+    mark();
+  };
+  const mark = (): void => {
+    const now = getSettings().colors;
+    themes.forEach((b, i) => b.setAttribute('aria-pressed', String(usesTheme(now, THEMES[i].colors))));
   };
   const replaced = <T extends string[]>(list: T, i: number, v: string): T => list.map((old, k) => (k === i ? v : old)) as T;
 
@@ -18,8 +32,7 @@ export function colorControls(): HTMLElement {
     const c = getSettings().colors;
     const bars = swatch('Bars', c.holds ?? c.lanes[0], (holds) => change({ holds }));
     bars.el.hidden = c.holds === null;
-    root.replaceChildren(
-      sample(),
+    own.replaceChildren(
       group('Notes', c.lanes.map((lane, i) => swatch(`Lane ${i + 1}`, lane, (v) => change({ lanes: replaced(getSettings().colors.lanes, i, v) })).el)),
       h(
         'div',
@@ -39,14 +52,21 @@ export function colorControls(): HTMLElement {
       ]),
       h('p', { class: 'muted' }, 'A bright floor is dimmed, so that the notes and the combo stay easy to see.'),
       group('Hit words and timing bar', c.judgements.map((color, i) => swatch(JUDGEMENTS[i], color, (v) => change({ judgements: replaced(getSettings().colors.judgements, i, v) })).el)),
-      button('Reset colors', () => {
-        updateSettings({ colors: DEFAULT_COLORS });
-        build();
-      }),
     );
   };
   build();
-  return root;
+  mark();
+  return h(
+    'div',
+    { class: 'stack-24' },
+    sample(),
+    h('div', { class: 'stack-12', role: 'group', 'aria-label': 'Themes' }, h('h4', null, 'Themes'), h('div', { class: 'themes' }, themes)),
+    own,
+    button('Reset colors', () => {
+      change(DEFAULT_COLORS);
+      build();
+    }),
+  );
 }
 
 const group = (title: string, swatches: HTMLElement[]): HTMLElement =>

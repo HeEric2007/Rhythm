@@ -70,6 +70,16 @@ describe('settings', () => {
     expect(getSettings().colors).toMatchObject({ holds: null, rims: '#ffffff' });
   });
 
+  it('has themes that survive saving and differ from each other', async () => {
+    const { getSettings, updateSettings } = await loadSettings();
+    const { THEMES, usesTheme } = await import('../../src/store/colors.ts');
+    expect(usesTheme(getSettings().colors, THEMES[0].colors)).toBe(true);
+    for (const { colors } of THEMES) {
+      updateSettings({ colors: { ...getSettings().colors, ...colors } });
+      expect(THEMES.filter((t) => usesTheme(getSettings().colors, t.colors)).map((t) => t.colors)).toEqual([colors]);
+    }
+  });
+
   it.each(['not json', 'null', '[]', '"text"'])('survives %s', async (text) => {
     saved.set('rhythm.settings', text);
     const { getSettings, DEFAULT_SETTINGS } = await loadSettings();
