@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Downloader } from '../desktop/downloader.ts';
-import { isNewer } from '../desktop/version.ts';
+import { isNewer } from '../src/app/version.ts';
 import { programIn } from '../scripts/ytdlp.ts';
 
 it('compares releases by number, not by letters', () => {

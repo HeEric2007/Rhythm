@@ -64,7 +64,9 @@ The same steps with pictures are in **[the guide](https://heeric2007.github.io/R
 
 - Songs, scores and settings stay on your computer. The app goes online only to load the songs you paste and to
   look for updates on GitHub. Leaderboards are up to you: nothing is sent before you choose a name and go online.
-- It keeps its YouTube downloader (yt-dlp) up to date by itself, and tells you when there is a new Rhythm.
+- It keeps its YouTube downloader (yt-dlp) up to date by itself.
+- When there is a new Rhythm, the home screen says so. Click Update and it starts again as the new version, about a second later. Once in
+  a while an update needs the whole app again, and then the notice leads you there.
 - The browser demo plays the demo song and your own audio files. YouTube links need the app.
 - YouTube's terms do not allow downloading videos without permission. Use links you have the right to use.
 
@@ -165,7 +167,7 @@ npm test                             # unit tests
 npm run build && npm run test:e2e    # plays the game in Chrome
 npm run demo-chart                   # after changing the demo song or the chart generator
 npm run app                          # the desktop app, from the code
-npm run app:build && npm run test:app
+npm run app:build && npm run test:app   # also updates it from a pretended release
 npm run site:build && npm run test:site
 npm run test:online                  # the online server, on this computer
 ```
@@ -174,9 +176,21 @@ npm run test:online                  # the online server, on this computer
 
 - **Website:** every push to `main` updates https://heeric2007.github.io/Rhythm/.
 - **App:** raise `version` in `package.json`, commit, then `git tag v1.2.3 && git push --tags`. GitHub builds and
-  tests both apps and adds them to a draft release; publish it when it is complete.
-
+  tests both apps and adds them to a draft release; publish it when it is complete. The release notes are shown to players
+  before they update, so start them with what is new, in a few short lines.
 - **Online server:** leaderboards, profiles and parties run on Cloudflare's free plan, see [online/README.md](online/README.md).
+
+### How updates work
+
+`Rhythm-Update.zip` in a release is the game without Electron around it (`dist/`, `dist-app/main.js` and a list of
+checksums, under 1 MB). Installed apps get it from GitHub, check it against the sha256 GitHub publishes for the
+file, put it into the player's data folder and start it. `desktop/launcher.ts` stays as it was installed: it starts the newest
+version that is complete, and goes back to the one before if a new one does not get to the home screen. So whoever
+can publish a release in this repository can run code on the players' computers. Protect that account with two-factor login.
+
+Players need the whole app again when a release has another major version of Electron, a changed `launcher.ts`, or
+something new outside those folders (raise `CONTRACT` in `desktop/versions.ts` for the last two). Windows then runs the new
+installer by itself; on a Mac the notice leads to the download. To spare players that, only move to a new Electron when there is a reason.
 
 ## Run your own server
 

@@ -1,5 +1,6 @@
 name: Release
-# A tag such as v1.0.0 builds the Mac and Windows apps, tests them and adds them to the release.
+# A tag such as v1.0.0 builds the Mac and Windows apps, tests them and adds them to the release, together with
+# Rhythm-Update.zip: the game without the app around it, which apps that are already installed get by themselves.
 on:
   push:
     tags: ['v*']
@@ -32,6 +33,9 @@ jobs:
           New-Item -ItemType Junction -Path installed -Target $exe.DirectoryName
           $exe.FullName
       - run: node e2e/app.ts ${{ matrix.program }}
+      - run: node e2e/update.ts ${{ matrix.program }}
+      # Fails when the tag and package.json name different versions.
+      - run: node scripts/update-zip.ts
       # YouTube often refuses build machines, so this one may fail.
       - run: node e2e/app.ts ${{ matrix.program }} --youtube=vuAkp0ok5uo
         continue-on-error: true
@@ -44,4 +48,8 @@ jobs:
       - run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "Rhythm ${GITHUB_REF_NAME#v}" || true
         env: { GH_TOKEN: '${{ github.token }}' }
       - run: gh release upload "$GITHUB_REF_NAME" "release/${{ matrix.file }}" --clobber
+        env: { GH_TOKEN: '${{ github.token }}' }
+      # The same on both systems, so one of them is enough.
+      - if: runner.os == 'macOS'
+        run: gh release upload "$GITHUB_REF_NAME" release/Rhythm-Update.zip --clobber
         env: { GH_TOKEN: '${{ github.token }}' }

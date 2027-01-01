@@ -15,10 +15,11 @@
     "test": "vitest run",
     "test:e2e": "node e2e/run.ts",
     "demo-chart": "node scripts/demo-chart.ts",
-    "app:build": "npm run build && vite build --config vite.desktop.ts && node scripts/bundle-ytdlp.ts",
+    "app:main": "vite build --config vite.desktop.ts && vite build --config vite.desktop.ts --mode launcher",
+    "app:build": "npm run build && npm run app:main && node scripts/bundle-ytdlp.ts",
     "app": "npm run app:build && electron .",
     "app:pack": "npm run app:build && electron-builder",
-    "test:app": "node e2e/app.ts",
+    "test:app": "node e2e/app.ts && node e2e/update.ts",
     "test:site": "node e2e/site.ts",
     "online": "WRANGLER_SEND_METRICS=false wrangler d1 migrations apply DB --local -c online/wrangler.jsonc && WRANGLER_SEND_METRICS=false wrangler dev -c online/wrangler.jsonc",
     "online:deploy": "node scripts/online-deploy.ts",
@@ -48,5 +49,5 @@
     "type": "git",
     "url": "https://github.com/HeEric2007/Rhythm.git"
   },
-  "main": "dist-app/main.js"
+  "main": "dist-app/launcher.js"
 }

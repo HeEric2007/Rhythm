@@ -1,4 +1,5 @@
 import { reducedMotion, setMotionOverride } from '../app/nav.ts';
+import { IN_APP } from '../app/platform.ts';
 import { approachFor, getSettings, speedOf, updateSettings } from '../store/settings.ts';
 import type { Settings } from '../types.ts';
 import { button, openDialog, slider, toggle } from '../ui/controls.ts';
@@ -8,6 +9,7 @@ import { openCalibration } from './calibrate.ts';
 import { lookTab } from './look.ts';
 import { playSettings } from './play-settings.ts';
 import { hitSoundControls } from './sounds.ts';
+import { versionLine } from './update.ts';
 
 const signed = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} ms`;
 const share = (v: number): string => `${Math.round(v * 100)}%`;
@@ -55,6 +57,7 @@ const playTab: Tab = {
         }),
         toggle('Show frame rate', s.showFps, (showFps) => updateSettings({ showFps })),
       ),
+      ...(IN_APP ? [section('Version', versionLine())] : []),
     ];
   },
 };

@@ -1,6 +1,5 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
 import { IN_APP, ON_SITE, thisComputer } from '../app/platform.ts';
-import { SITE_URL } from '../app/links.ts';
 import { NeedsAudio, openShared } from '../app/shared.ts';
 import { drawn, endStart } from '../app/start.ts';
 import { demoBeatmap, LOAD_STEPS, loadSong, type LoadProgress, type LoadStep, type Song, type Source } from '../app/song.ts';
@@ -35,6 +34,7 @@ import { rankingScreen } from './ranking.ts';
 import { openSettings } from './settings.ts';
 import { askForAudio } from './share.ts';
 import { songScreen } from './song.ts';
+import { updateCard } from './update.ts';
 
 const AUDIO_TYPES = 'audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac';
 
@@ -198,15 +198,6 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
 
   const library = libraryPanel((source, next) => void load(source, next), () => void showDaily());
 
-  const notice = h('p', { class: 'notice', hidden: true });
-  /** The app looks for a newer release by itself; installing it is up to the player. */
-  async function showUpdate(): Promise<void> {
-    const { update } = (await (await fetch('/api/app')).json()) as { update: string | null };
-    if (!update || !alive) return;
-    notice.replaceChildren(`Rhythm ${update} is out. `, h('a', { href: `${SITE_URL}#${thisComputer() ?? 'mac'}`, target: '_blank', rel: 'noopener' }, 'Get the update'));
-    notice.hidden = false;
-  }
-
   const me = getProfile();
   const profile = button(`Level ${levelAt(getProgress().xp).level}`, () => go(profileScreen()), { kind: 'quiet', class: 'profile-button' });
   profile.prepend(portrait({ picture: pictureOf(me, 'picture'), accent: me.accent }, 32));
@@ -215,6 +206,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
   const ranking = ONLINE ? button('Ranking', () => go(rankingScreen(homeScreen)), { kind: 'quiet', class: 'ranking-button' }) : null;
   ranking?.prepend(cupIcon());
 
+  const update = IN_APP ? updateCard() : null;
   const canvas = h('canvas', { 'aria-hidden': 'true' });
   const stage = h('div', { class: 'home-stage' }, canvas);
   const pane = h('div', { class: 'home-pane' });
@@ -228,13 +220,14 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     { class: 'home' },
     pane,
     stage,
+    update?.el,
   );
   pane.append(
       h('header', { class: 'bar' }, h('span', { class: 'wordmark' }, 'Rhythm'), h('nav', { class: 'bar-end' }, profile, ranking, button('Settings', () => openSettings(), { kind: 'quiet' }))),
       h(
         'div',
         { class: 'home-main' },
-        h('div', { class: 'stack-16' }, h('h1', null, 'Play any song'), h('p', { class: 'lede' }, ON_SITE ? 'Get the app, paste a YouTube link, and its beats become a four-lane chart. Or try it right here first.' : 'Paste a YouTube link. Its beats become a four-lane chart in four difficulties.'), notice),
+        h('div', { class: 'stack-16' }, h('h1', null, 'Play any song'), h('p', { class: 'lede' }, ON_SITE ? 'Get the app, paste a YouTube link, and its beats become a four-lane chart. Or try it right here first.' : 'Paste a YouTube link. Its beats become a four-lane chart in four difficulties.')),
         form,
         progress,
         daily,
@@ -268,7 +261,6 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       else if (!ON_SITE && matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
       const lists = Promise.allSettled([library.refresh(), showDaily()]);
       document.addEventListener('visibilitychange', onWake);
-      if (IN_APP) void showUpdate();
       const [beatmap] = await Promise.all([demoBeatmap(), StageRenderer.prepare(canvas, getSettings().background), loadStageFont()]);
       if (!alive) return;
       session = new GameSession({
@@ -281,9 +273,11 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       await Promise.allSettled([lists, session.start()]);
       await drawn();
       void endStart();
+      update?.start();
     },
     leave() {
       alive = false;
+      update?.stop();
       waiting?.dialog.close();
       loading?.abort();
       clearTimeout(midnight);
