@@ -3,7 +3,7 @@ import { GlyphAtlas, Glyph } from './atlas.ts';
 import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
 import { HIT_WINDOW, RANKS, WINDOWS } from './judge.ts';
-import { drawHealth } from './hud.ts';
+import { drawFeverEdges, drawHealth } from './hud.ts';
 import { layoutStage, NO_INSETS } from './layout.ts';
 import { PaceGuard } from './pace.ts';
 import type { Insets, StageLayout, View } from './layout.ts';
@@ -63,6 +63,8 @@ export class StageRenderer {
   approachMs = 600;
   hud = true;
   reducedMotion = false;
+  /** 0 to 1: how much a long combo lights up the stage. */
+  fever = 0;
   /** 0 to 1; below 0 = there is no health bar. */
   health = -1;
   /** Hidden and Sudden; null = notes are seen all the way. */
@@ -303,6 +305,7 @@ export class StageRenderer {
       const energy = this.energy.length ? this.energy[at] : 0.5;
       this.shownEnergy += (energy - this.shownEnergy) * 0.03;
       const still = this.reducedMotion;
+      this.scenery.fever = this.fever;
       this.scenery.draw(still ? 0 : (now / 1000) % 3600, still ? 0.99 : beat + 64, this.shownEnergy, l.width, l.height);
     } else gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(p.program);
@@ -399,6 +402,7 @@ export class StageRenderer {
       b[o + 3] = line;
       b[o + 11] = (deep ? (bar ? 0.16 : 0.06) : 0.09) * near;
     }
+    if (this.fever > 0) drawFeverEdges(this, l, Math.round(this.fever * 1000), Math.round(pulse * 1000));
     for (let i = 0; i < 5; i++) {
       const edge = i === 0 || i === 4;
       const x = l.left + i * l.lane;

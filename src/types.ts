@@ -136,6 +136,8 @@ export interface Settings {
   showFps: boolean;
   /** Misses drain a bar, and an empty one ends the run. */
   health: boolean;
+  /** A long combo lights up the stage. */
+  fever: boolean;
 }
 
 /** Messages on GET /api/tracks/:id/events (server-sent events, JSON data). */

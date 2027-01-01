@@ -1,6 +1,7 @@
 import type { GlyphAtlas } from './atlas.ts';
 import type { StageLayout } from './layout.ts';
 import { C } from './palette.ts';
+import { Space } from './shaders.ts';
 
 /** What the renderer lends to drawing code outside of it. Like there: integers between functions. */
 export interface Pen {
@@ -9,6 +10,27 @@ export interface Pen {
   /** Reserves an instance and returns its offset in `buf`. */
   quad(color: number, space?: number): number;
   glyph(slot: number, color: number): number;
+}
+
+/** A wide glow along both edges of the highway, under everything else. `level` and `pulse` are 0 to 1000. */
+export function drawFeverEdges(pen: Pen, l: StageLayout, level: number, pulse: number): void {
+  const { buf: b } = pen;
+  const { scale: s } = l;
+  const strong = (level / 1000) * (0.75 + (0.25 * pulse) / 1000);
+  for (let side = 0; side < 2; side++) {
+    const x = l.left + side * 4 * l.lane;
+    for (let part = 0; part < 2; part++) {
+      const width = (part === 0 ? 16 : 6) * s;
+      const o = pen.quad(C.EdgeGlow, Space.Plane);
+      b[o] = x - width / 2;
+      b[o + 1] = l.top;
+      b[o + 2] = width;
+      b[o + 3] = l.bottom - l.top;
+      b[o + 6] = (part === 0 ? 48 : 14) * s;
+      b[o + 7] = 1;
+      b[o + 11] = (part === 0 ? 0.5 : 0.7) * strong;
+    }
+  }
 }
 
 /** Below this much the bar is red. */

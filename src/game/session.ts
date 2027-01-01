@@ -8,6 +8,7 @@ import { Autoplay } from './autoplay.ts';
 import { ChartData } from './chart-data.ts';
 import { planCountdown } from './countdown.ts';
 import type { Countdown } from './countdown.ts';
+import { Fever } from './fever.ts';
 import { Health } from './health.ts';
 import { LaneInput } from './input.ts';
 import { Judge } from './judge.ts';
@@ -120,6 +121,7 @@ export class GameSession implements JudgeSink {
   private countdown: Countdown | null = null;
   private rewindUntil = 0;
   private soundNext = 0;
+  private readonly fever = new Fever();
   private endAt = 0;
   private fading = false;
   /** One miss ends the run. */
@@ -382,6 +384,7 @@ export class GameSession implements JudgeSink {
       }
     }
     this.judge.advance(t);
+    this.fever.step(this.settings.fever && this.renderer.hud ? this.judge.combo : 0, gap > 0 ? gap : 0);
     if (song >= this.frontier) {
       this.frontier = song;
       this.countdown = null;
@@ -405,6 +408,7 @@ export class GameSession implements JudgeSink {
     r.score = this.judge.score;
     r.accuracy = this.judge.accuracy;
     r.combo = this.judge.combo;
+    r.fever = this.fever.level * (r.reducedMotion ? 0.5 : 1);
     r.health = this.health ? this.health.value : -1;
     const start = this.options.section?.fromMs ?? 0;
     r.songProgress = Math.min(1, Math.max(0, (song - start) / (this.endAt - start)));

@@ -27,6 +27,7 @@ uniform float u_time;
 uniform float u_beat;
 uniform float u_energy;
 uniform float u_light;
+uniform float u_fever;
 out vec4 o_color;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -64,7 +65,7 @@ void main() {
     // Footlights along the edge of the stage.
     float x = q.x * 7.0;
     float bulb = exp(-9.0 * (fract(x) - 0.5) * (fract(x) - 0.5)) * exp(-60.0 * down);
-    c += mix(vec3(0.35, 0.6, 1.0), vec3(1.0, 0.68, 0.25), step(0.5, fract(floor(x) * 0.5))) * bulb * 0.55 * u_light;
+    c += mix(vec3(0.35, 0.6, 1.0), vec3(1.0, 0.68, 0.25), step(0.5, fract(floor(x) * 0.5))) * bulb * (0.55 + 0.9 * u_fever) * u_light;
   }
 
   // Spotlights from the rig. They swing over eight beats and breathe on each one.
@@ -82,7 +83,24 @@ void main() {
     float beam = exp(-(across * across) / (width * width)) * smoothstep(0.0, 0.08, along) * exp(-1.15 * along);
     vec3 tint = i % 3 == 0 ? vec3(1.0, 0.66, 0.22) : i % 3 == 1 ? vec3(0.32, 0.58, 1.0) : mix(left, right, float(i) / 7.0);
     float on = 0.72 + 0.28 * (i % 2 == int(floor(u_beat)) % 2 ? breath : 0.0);
-    c += tint * beam * on * haze * (0.16 + 0.42 * u_energy) * u_light;
+    c += tint * beam * on * haze * (0.16 + 0.42 * u_energy) * (1.0 + 0.9 * u_fever) * u_light;
+  }
+  // A long combo: more light from the floor, fanning out on both sides of the highway.
+  if (u_fever > 0.0) {
+    for (int i = 0; i < 6; i++) {
+      float side = i < 3 ? -1.0 : 1.0;
+      float f = float(i % 3);
+      vec2 from = vec2(side * (0.34 + 0.2 * f) * min(1.0, u_aspect * 0.75), ground + 0.06);
+      float angle = side * (0.10 + 0.2 * f) + 0.16 * sin(u_beat * 1.5707963 + f * 2.1 + side);
+      vec2 dir = vec2(sin(angle), -cos(angle));
+      vec2 to = q - from;
+      float along = dot(to, dir);
+      float across = abs(to.x * dir.y - to.y * dir.x);
+      float width = 0.005 + 0.022 * max(along, 0.0);
+      float beam = exp(-(across * across) / (width * width)) * smoothstep(0.0, 0.05, along) * exp(-1.5 * along);
+      vec3 tint = i % 3 == 0 ? vec3(1.0, 0.62, 0.2) : i % 3 == 1 ? vec3(0.35, 0.62, 1.0) : mix(left, right, 0.5 + 0.5 * side);
+      c += tint * beam * haze * 0.75 * u_fever * u_light;
+    }
   }
   o_color = vec4(sqrt(max(c, 0.0)), 1.0);
 }`;
@@ -136,6 +154,7 @@ uniform float u_ground;                // px
 uniform float u_time;
 uniform float u_beat;
 uniform float u_energy;
+uniform float u_fever;
 uniform float u_scale;
 out vec2 v_at;
 flat out vec4 v_look;
@@ -150,16 +169,16 @@ void main() {
     float life = fract(a_look.a + u_time * (0.025 + 0.05 * a_place.y));
     p = vec2(a_place.x + 0.02 * sin(u_time * 0.7 + a_look.a * 40.0), 1.05 - 1.1 * life) * u_view;
     p += c * a_place.z * 5.0 * u_scale;
-    v_look.a = sin(life * 3.14159) * (0.25 + 0.75 * u_energy);
+    v_look.a = sin(life * 3.14159) * (0.25 + 0.75 * u_energy) * (1.0 + 0.8 * u_fever);
   } else {
     float k = 1.0 / (1.0 + a_place.y);
     float unit = u_view.y * k;
     float jump = abs(sin(3.14159 * (u_beat + a_look.a * 0.12)));
     vec2 foot = vec2(u_center + a_place.x * unit, u_ground + (u_view.y * 1.06 - u_ground) * k);
-    foot.y -= (0.012 * jump * (0.4 + u_energy)) * unit;
+    foot.y -= (0.012 * jump * (0.4 + u_energy) * (1.0 + 1.4 * u_fever)) * unit;
     if (v_kind < 0.5) p = foot + (c * vec2(0.062, 0.17) + vec2(0.0, 0.08)) * a_place.z * unit;
     else {
-      float a = 0.5 * sin(3.14159 * u_beat + a_look.a * 0.9) + 0.25 * (a_look.a - 0.5);
+      float a = (0.5 + 0.22 * u_fever) * sin(3.14159 * u_beat + a_look.a * 0.9) + 0.25 * (a_look.a - 0.5);
       vec2 q = c * vec2(0.022, 0.066) * a_place.z * unit + vec2(0.0, -0.07 * unit);
       p = foot + vec2(0.045 * (a_look.a > 0.5 ? 1.0 : -1.0), -0.055) * unit + mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
     }
@@ -174,6 +193,7 @@ in vec2 v_at;
 flat in vec4 v_look;
 flat in float v_kind;
 uniform float u_light;
+uniform float u_fever;
 out vec4 o_color;
 void main() {
   if (v_kind < 0.5) {
@@ -185,7 +205,7 @@ void main() {
     float d = min(head, body);
     float a = clamp(0.5 - d / fwidth(d), 0.0, 1.0);
     float rim = smoothstep(-0.16, 0.0, d) * smoothstep(-0.8, -2.3, at.y);
-    o_color = vec4((vec3(0.008, 0.011, 0.026) + v_look.rgb * rim * 0.12 * u_light) * a, a);
+    o_color = vec4((vec3(0.008, 0.011, 0.026) + v_look.rgb * rim * (0.12 + 0.2 * u_fever) * u_light) * a, a);
     return;
   }
   if (v_kind < 1.5) {
@@ -193,7 +213,7 @@ void main() {
     float d = length(vec2(q.x, max(abs(q.y) - 1.9, 0.0)));
     float core = smoothstep(0.34, 0.2, d);
     float glow = exp(-4.5 * d * d) * smoothstep(1.0, 0.7, max(abs(v_at.x), abs(v_at.y)));
-    vec3 c = mix(v_look.rgb, vec3(1.0), 0.55 * core) * (core * 0.85 + glow * 0.5);
+    vec3 c = mix(v_look.rgb, vec3(1.0), 0.55 * core) * (core * 0.85 + glow * (0.5 + 0.55 * u_fever));
     o_color = vec4(c * v_look.a * (0.35 + 0.65 * u_light), core * 0.6 * v_look.a);
     return;
   }
@@ -218,6 +238,8 @@ const uniforms = (gl: WebGL2RenderingContext, program: WebGLProgram): ((name: st
 export class Scenery {
   /** 0 = lights out, 1 = full. */
   light = 0.7;
+  /** 0 to 1: a long combo makes everything brighter and the crowd livelier. */
+  fever = 0;
   crowd = true;
 
   private readonly gl: WebGL2RenderingContext;
@@ -327,6 +349,7 @@ export class Scenery {
     gl.uniform1f(this.glowAt('u_beat'), beat);
     gl.uniform1f(this.glowAt('u_energy'), energy);
     gl.uniform1f(this.glowAt('u_light'), light);
+    gl.uniform1f(this.glowAt('u_fever'), this.fever);
     // Rendering into a texture that is bound for sampling elsewhere is fine, sampling it here is not.
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -346,6 +369,7 @@ export class Scenery {
     gl.uniform1f(this.peopleAt('u_beat'), beat);
     gl.uniform1f(this.peopleAt('u_energy'), energy);
     gl.uniform1f(this.peopleAt('u_light'), light);
+    gl.uniform1f(this.peopleAt('u_fever'), this.fever);
     gl.bindVertexArray(this.array);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
   }

@@ -10,5 +10,6 @@ const option = (label: string, about: string, value: boolean, onChange: (on: boo
 export function playSettings(s: Settings): Node[] {
   return [
     option('Health bar', 'Misses drain it, good hits fill it. When it is empty the song ends. It starts with your next run.', s.health, (health) => updateSettings({ health })),
+    option('Fever', 'The stage lights up when you hit 50 in a row, and more at 100 and 200. Your score stays the same.', s.fever, (fever) => updateSettings({ fever })),
   ];
 }
