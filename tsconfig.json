@@ -16,5 +16,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "server", "scripts", "tests", "e2e", "desktop", "vite.config.ts", "vite.desktop.ts"]
+  "include": ["src", "server", "scripts", "tests", "e2e", "desktop", "online/test", "vitest.online.ts", "vite.config.ts", "vite.desktop.ts"]
 }

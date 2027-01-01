@@ -8,8 +8,10 @@ import './styles/library.css';
 import './styles/gameplay.css';
 import './styles/look.css';
 import './styles/profile.css';
+import './styles/online.css';
 import { go, mountNav, setMotionOverride } from './app/nav.ts';
 import { ON_SITE } from './app/platform.ts';
+import { sendWaiting } from './online/boards.ts';
 import { homeScreen } from './screens/home.ts';
 import { installScreen } from './screens/install.ts';
 import { getSettings, onSettings } from './store/settings.ts';
@@ -33,3 +35,5 @@ function guide(): boolean {
 if (ON_SITE) window.addEventListener('hashchange', guide);
 
 if (!guide()) go(homeScreen(id ? { source: { kind: 'youtube', id } } : undefined));
+// Runs that could not be sent the last time.
+setTimeout(() => void sendWaiting(), 5000);

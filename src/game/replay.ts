@@ -5,14 +5,14 @@ import { Judge } from './judge.ts';
 import { PLAIN, sanitizeMode } from './mode.ts';
 
 /** Bump when the judge judges differently: older replays would show another score than they had. */
-const RULES = 1;
+export const RULES = 1;
 const MAX_EVENTS = 200_000;
 
 /** An event is a lane (0 to 3), plus PRESS when the key went down; or one of the two below. */
 const PRESS = 4;
 /** The judge had already moved on to this time when a late event came in. */
 const SETTLED = 8;
-const PAUSED = 9;
+export const PAUSED = 9;
 
 /** Everything that decided the score of a run, in the order in which the judge was told. */
 export interface Replay {

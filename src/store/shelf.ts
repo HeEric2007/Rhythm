@@ -40,6 +40,12 @@ export class Shelf {
     return run;
   }
 
+  /** What is on it, the oldest first. */
+  async list(): Promise<string[]> {
+    await this.queue;
+    return this.keys();
+  }
+
   private async keys(): Promise<string[]> {
     const list = await getFile(this.name);
     return Array.isArray(list) ? list.filter((k) => typeof k === 'string') : [];

@@ -3,6 +3,7 @@ import { demoBeatmap } from '../app/song.ts';
 import { GRADES } from '../game/judge.ts';
 import { levelAt } from '../game/xp.ts';
 import { ACHIEVEMENTS, isEarned } from '../store/achievements.ts';
+import { ONLINE } from '../online/api.ts';
 import { listTracks } from '../store/library.ts';
 import { pictureOf } from '../store/own-pictures.ts';
 import { bestScores, DEFAULT_NAME, getProfile, shownScores } from '../store/profile.ts';
@@ -16,6 +17,7 @@ import { playerHead, scoreTiles } from '../ui/player.ts';
 import { chooseScores, tileOf } from './best-scores.ts';
 import { editProfile } from './edit-profile.ts';
 import { homeScreen } from './home.ts';
+import { rankingScreen } from './ranking.ts';
 import { openShareProfile } from './share.ts';
 
 const duration = (ms: number): string => {
@@ -67,7 +69,7 @@ export function profileScreen(): Screen {
   const el = h(
     'main',
     { class: 'profile' },
-    h('header', { class: 'bar' }, button('Back', back, { kind: 'quiet', hint: 'Esc' }), h('div', { class: 'bar-end' }, button('Share', () => openShareProfile(levelAt(p.xp).level), { kind: 'quiet' }), button('Edit profile', () => editProfile(paintTop), { kind: 'quiet' }))),
+    h('header', { class: 'bar' }, button('Back', back, { kind: 'quiet', hint: 'Esc' }), h('div', { class: 'bar-end' }, ONLINE ? button('Ranking', () => go(rankingScreen(profileScreen)), { kind: 'quiet' }) : null, button('Share', () => openShareProfile(levelAt(p.xp).level), { kind: 'quiet' }), button('Edit profile', () => editProfile(paintTop), { kind: 'quiet' }))),
     top,
     bests,
     h(

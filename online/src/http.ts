@@ -36,7 +36,7 @@ export async function readJson(request: Request, limit = 16_384): Promise<Record
   throw new Refusal('bad_request', 'That request could not be read.');
 }
 
-export async function readBytes(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function readBytes(request: Request | Response, limit: number): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = (): Refusal => new Refusal('too_large', 'That is too large to send.');
   if (Number(request.headers.get('Content-Length')) > limit) throw tooLarge();
   const parts: Uint8Array[] = [];

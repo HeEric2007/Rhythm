@@ -63,7 +63,7 @@ The same steps with pictures are in **[the guide](https://heeric2007.github.io/R
 ### Good to know
 
 - Songs, scores and settings stay on your computer. The app goes online only to load the songs you paste and to
-  look for updates on GitHub.
+  look for updates on GitHub. Leaderboards are up to you: nothing is sent before you choose a name and go online.
 - It keeps its YouTube downloader (yt-dlp) up to date by itself, and tells you when there is a new Rhythm.
 - The browser demo plays the demo song and your own audio files. YouTube links need the app.
 - YouTube's terms do not allow downloading videos without permission. Use links you have the right to use.
@@ -101,6 +101,12 @@ On the song screen:
 
 While you play, a small number shows how far you are ahead of your best run, and a long combo lights up the stage.
 A health bar can be switched on in Settings, then Play. Runs made easier never replace your best score.
+
+### Leaderboards
+
+Every YouTube song and the demo song has a list of the best players for each difficulty, and the ranking on the home screen
+compares everyone by their best runs. No email, no password: you only choose a name. The server plays every run again from its
+key presses, so a score can't just be made up. Songs from your own files stay private and have no list.
 
 ### Reasons to come back
 

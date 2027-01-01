@@ -10,6 +10,7 @@ import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
 import { h, keyName, percent, time } from '../ui/dom.ts';
 import { DIFFICULTY_NAME } from '../ui/player.ts';
+import { boardPanel } from './board.ts';
 import { homeScreen } from './home.ts';
 import { keepControls } from './keep.ts';
 import { modsControl } from './mods.ts';
@@ -68,9 +69,11 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
     localStorage.setItem(LAST, id);
     map.show(chartOf(id));
     watch.show(id);
+    board?.show(id);
   }
 
   const watch = watchControl(song);
+  const board = boardPanel(song);
   const play = (autoplay = false): void => go(playScreen(song, picked, { autoplay, mode: modeNow() }));
   const back = (): void => go(homeScreen());
 
@@ -112,6 +115,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
         h('div', { class: 'row song-go' }, button('Play', () => play(), { kind: 'note', hint: 'Enter', class: 'btn-wide' }), button('Watch it played', () => play(true)), watch.button),
         keys,
       ),
+      board?.el,
     ),
     map.el,
   );
@@ -132,6 +136,8 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
       paintKeys();
       showCharts();
       watch.show(picked);
+      board?.show(picked);
+      board?.enter();
       radios[DIFFICULTIES.indexOf(picked)].querySelector('input')!.focus({ preventScroll: true });
       window.addEventListener('keydown', onKey);
       preview = engine.playPreview(buffer, beatmap.previewAt, getSettings().musicVolume);
@@ -147,6 +153,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
       stopListening();
       window.removeEventListener('keydown', onKey);
       preview?.stop();
+      board?.leave();
       map.destroy();
     },
   };

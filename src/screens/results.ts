@@ -9,6 +9,7 @@ import { isShared } from '../store/track-id.ts';
 import type { PlayResult } from '../types.ts';
 import { button } from '../ui/controls.ts';
 import { h, number, percent } from '../ui/dom.ts';
+import { placeLine } from './board.ts';
 import { earnedStrip } from './earned.ts';
 import { playScreen } from './play.ts';
 import { replayButton } from './replay.ts';
@@ -63,6 +64,7 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
         toNext ? h('p', { class: 'num' }, toNext) : null,
         unfinished ? h('p', null, unfinished) : null,
         verdict || compare ? h('p', { class: 'muted num' }, verdict ? h('b', { class: 'verdict' }, verdict) : null, verdict && compare ? '. ' : null, compare) : null,
+        placeLine(song, result, run),
       ),
       queue && queue.el,
     ),

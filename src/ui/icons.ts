@@ -88,3 +88,7 @@ const SCENES: Record<BackgroundId, readonly (Record<string, string> & { d: strin
 };
 
 export const backgroundIcon = (id: BackgroundId): SVGSVGElement => svg(64, 36, SCENES[id]);
+
+/** A cup, for the ranking. Takes the color of the text around it. */
+export const cupIcon = (): SVGSVGElement =>
+  svg(24, 24, [{ d: 'M7 4h10v5a5 5 0 0 1-10 0zM7 5.5H3.5V7A3.5 3.5 0 0 0 7.3 10.5M17 5.5h3.5V7a3.5 3.5 0 0 1-3.8 3.5M12 14v4M8 20h8', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }]);

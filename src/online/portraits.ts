@@ -6,6 +6,8 @@ export type PictureId = (typeof PICTURE_IDS)[number];
 export const BANNER_IDS = ['sunrise', 'highway', 'waves', 'city', 'space', 'beat'] as const;
 export type BannerId = (typeof BANNER_IDS)[number];
 
+export const isDrawn = (picture: string): boolean => [...PICTURE_IDS, ...BANNER_IDS].some((id) => id === picture);
+
 export const ACCENTS = ['#ffb938', '#ff7a59', '#ff6fae', '#c77dff', '#6f8bff', '#38bdf8', '#2fd69a', '#b8d94a'] as const;
 
 export const cleanAccent = (raw: unknown): string => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : ACCENTS[0]);

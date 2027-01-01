@@ -1,0 +1,45 @@
+/* ---------- Lists of players ---------- */
+.player-list { display: flex; flex-direction: column; gap: var(--s-2); }
+.player-row { scroll-margin-block: 4rem; border-radius: var(--radius); }
+.player-row-main { width: 100%; min-height: 3.25rem; display: flex; align-items: center; gap: var(--s-12); padding: var(--s-4) var(--s-12) var(--s-4) 0; border: 0; border-radius: inherit; background: none; text-align: left; }
+.player-place { flex: none; min-width: 1.75rem; text-align: right; color: var(--muted); font-size: var(--t-small); font-weight: 650; }
+.player-row:nth-child(-n + 3) .player-place { color: var(--amber); font-size: var(--t-body); font-weight: 800; }
+.player-row-name { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.player-row-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-row-name span { color: var(--muted); font-size: var(--t-small); }
+.player-grade { flex: none; width: 1.75rem; text-align: center; font-weight: 850; font-stretch: 125%; color: var(--ice); }
+.player-grade[data-grade^='S'] { color: var(--amber); }
+.player-row[data-me] { background: var(--raised); box-shadow: inset 3px 0 0 var(--amber); }
+/* One's own row stays in view while the others go by. */
+.board-dialog .player-row[data-me], .ranking .player-row[data-me] { position: sticky; top: 0; bottom: 0; z-index: 1; }
+.board-mine { padding: var(--s-12); border-radius: var(--radius); background: var(--raised); box-shadow: inset 3px 0 0 var(--amber); }
+.board-dialog .board-mine { position: sticky; bottom: 0; }
+.board-dialog .dialog-body { gap: var(--s-16); }
+.board-of { display: flex; flex-direction: column; }
+.place-line { min-height: var(--target); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-8); }
+.place-line:empty { display: none; }
+.place-line > .btn-quiet:first-child { margin-left: calc(var(--s-12) * -1); }
+.place-line .hint { flex-basis: 100%; max-width: 30rem; }
+.plain-list { list-style: disc; padding-left: var(--s-16); }
+
+.ranking { min-height: 100dvh; max-width: 48rem; margin-inline: auto; display: flex; flex-direction: column; gap: var(--s-32); padding: calc(var(--s-12) + var(--safe-top)) calc(var(--margin) + var(--safe-right)) calc(var(--s-64) + var(--safe-bottom)) calc(var(--margin) + var(--safe-left)); }
+.ranking h1 { font-size: clamp(2rem, 1.6rem + 2.4vw, 3.25rem); font-weight: 820; font-stretch: 125%; }
+.player-rating { font-size: var(--t-large); }
+
+.ranking-button { gap: var(--s-8); }
+.ranking-button svg { width: 22px; height: 22px; }
+@media (max-width: 599px) {
+  /* Only the cup, with its name for those who can't see it. */
+  .ranking-button { width: var(--target); padding: 0; }
+  .ranking-button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* A long name must not make the page wider than the screen. */
+.song-panes > * { min-width: 0; }
+@media (min-width: 840px) {
+  .song-panes:has(.song-board) { grid-template-rows: auto 1fr; row-gap: var(--s-24); }
+  .song-panes:has(.song-board) .song-play { grid-area: 1 / 2 / 3 / 3; }
+  .song-board { grid-area: 2 / 1; }
+  /* Nothing may move when the list comes in. */
+  .song-board[data-list] { min-height: 21rem; }
+}

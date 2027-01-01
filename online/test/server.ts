@@ -1,10 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const PORT = Number(process.env.ONLINE_PORT ?? 8790);
 export const URL_BASE = `http://127.0.0.1:${PORT}`;
+/** Stands in for YouTube, on the next port. */
+const YOUTUBE_PORT = PORT + 1;
+/** Goes past the limits for one address, which the tests would reach at once. */
+export const TEST_PASS = 'only-in-tests';
 const wrangler = join(import.meta.dirname, '../../node_modules/wrangler/bin/wrangler.js');
 const config = join(import.meta.dirname, '../wrangler.jsonc');
 
@@ -36,4 +41,22 @@ export async function startServer(vars: Record<string, string> = {}): Promise<()
   }
 }
 
-export default startServer;
+/** Knows every video but the ones that start with `gone`. */
+function startYouTube(): () => void {
+  const server = createServer((req, res) => {
+    const id = new URL(new URL(req.url!, URL_BASE).searchParams.get('url')!).searchParams.get('v')!;
+    if (id.startsWith('gone')) return void res.writeHead(404).end('Not Found');
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ title: `Song ${id} (Official Video)`, author_name: 'Band - Topic' }));
+  }).listen(YOUTUBE_PORT, '127.0.0.1');
+  return () => void server.close();
+}
+
+/** For vitest: one server for all tests. */
+export default async function setup(): Promise<() => Promise<void>> {
+  const stopYouTube = startYouTube();
+  const stop = await startServer({ OEMBED_URL: `http://127.0.0.1:${YOUTUBE_PORT}/oembed`, TEST_PASS });
+  return async () => {
+    stopYouTube();
+    await stop();
+  };
+}

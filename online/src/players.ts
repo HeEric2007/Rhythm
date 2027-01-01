@@ -1,5 +1,6 @@
 import type { Account } from '../../src/online/protocol.ts';
 import { cleanName } from '../../src/online/names.ts';
+import { cleanAccent, PICTURE_IDS } from '../../src/online/portraits.ts';
 import type { Env } from './env.ts';
 import { json, readJson, Refusal } from './http.ts';
 
@@ -22,12 +23,17 @@ export interface Player {
   name: string;
 }
 
-/** POST /players {name}: a new player. The secret is shown this once and only its hash is kept. */
+export const cleanLevel = (raw: unknown): number => (Number.isInteger(raw) ? Math.min(999, Math.max(1, raw as number)) : 1);
+
+/** POST /players {name, picture, accent, level}: a new player. The secret is shown this once and only its hash is kept. */
 export async function createPlayer(request: Request, env: Env): Promise<Response> {
-  const name = cleanName((await readJson(request)).name);
+  const body = await readJson(request);
+  const name = cleanName(body.name);
   if (!name) throw new Refusal('bad_request', 'Choose a name with 2 to 20 letters.');
   const account: Account = { id: randomCode(10), secret: randomCode(32), name };
-  await env.DB.prepare('INSERT INTO players (id, secret_hash, name, created_at) VALUES (?, ?, ?, ?)').bind(account.id, await hash(account.secret), name, Date.now()).run();
+  await env.DB.prepare('INSERT INTO players (id, secret_hash, name, created_at, picture, accent, level) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(account.id, await hash(account.secret), name, Date.now(), PICTURE_IDS.find((id) => id === body.picture) ?? PICTURE_IDS[0], cleanAccent(body.accent), cleanLevel(body.level))
+    .run();
   return json(account, 201);
 }
 
