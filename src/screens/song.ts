@@ -1,15 +1,15 @@
 import { go, type Screen } from '../app/nav.ts';
 import { engine, type Song } from '../app/song.ts';
 import { bestFor } from '../store/scores.ts';
-import { getSettings, onSettings, updateSettings } from '../store/settings.ts';
+import { getSettings, onSettings } from '../store/settings.ts';
 import { DIFFICULTIES, type DifficultyId } from '../types.ts';
 import { chartMap } from '../ui/chartmap.ts';
-import { button, slider } from '../ui/controls.ts';
+import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
 import { h, keyName, percent, time } from '../ui/dom.ts';
 import { homeScreen } from './home.ts';
 import { playScreen } from './play.ts';
-import { openSettings } from './settings.ts';
+import { openSettings, speedSlider } from './settings.ts';
 
 export const DIFFICULTY_NAME: Record<DifficultyId, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
 
@@ -52,10 +52,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
   const paintKeys = (): void => {
     keys.replaceChildren('Play with ', ...getSettings().keys.map((k) => h('kbd', null, keyName(k))));
   };
-  const speed = slider({
-    label: 'Notes on screen for', min: 300, max: 2000, step: 20, value: getSettings().approachMs,
-    format: (v) => `${v} ms`, onInput: (approachMs) => updateSettings({ approachMs }),
-  });
+  const speed = speedSlider();
 
   const cover = meta.art ? h('img', { src: meta.art, alt: '', width: '640', height: '360' }) : drawCover(meta.id, beatmap.energy);
   cover.classList.add('art');
@@ -63,7 +60,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
   const el = h(
     'main',
     { class: 'song' },
-    h('header', { class: 'bar' }, button('Back', back, { kind: 'quiet', hint: 'Esc' }), button('Settings', () => openSettings(() => { paintKeys(); speed.set(getSettings().approachMs); }), { kind: 'quiet' })),
+    h('header', { class: 'bar' }, button('Back', back, { kind: 'quiet', hint: 'Esc' }), button('Settings', () => openSettings(() => { paintKeys(); speed.refresh(); }), { kind: 'quiet' })),
     h(
       'div',
       { class: 'song-panes' },

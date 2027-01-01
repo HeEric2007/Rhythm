@@ -19,6 +19,10 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   showFps: false,
 });
 
+/** Players set a speed, where 1 is the default; the game works with the time a note is visible. */
+export const speedOf = (approachMs: number): number => DEFAULT_SETTINGS.approachMs / approachMs;
+export const approachFor = (speed: number): number => Math.round(DEFAULT_SETTINGS.approachMs / speed);
+
 let current: Settings | null = null;
 const listeners = new Set<(settings: Settings) => void>();
 

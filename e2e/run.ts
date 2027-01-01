@@ -106,6 +106,10 @@ async function menus(): Promise<void> {
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('switch', { name: 'Show frame rate' }).check();
     await page.screenshot({ path: `${OUT}settings.png` });
+    const speed = page.getByRole('dialog').getByRole('slider', { name: 'Note speed' });
+    assert.equal(await speed.getAttribute('aria-valuetext'), '1x');
+    await speed.fill('1.5');
+    assert.equal(await speed.getAttribute('aria-valuetext'), '1.5x');
     const sakura = page.getByRole('button', { name: 'Sakura' });
     await sakura.click();
     assert.equal(await sakura.getAttribute('aria-pressed'), 'true');
@@ -117,6 +121,7 @@ async function menus(): Promise<void> {
     await page.getByRole('button', { name: 'Done' }).click();
     await page.reload();
     assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /showFps\\*":true/);
+    assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /approachMs\\*":500/);
     const painted = await page.evaluate(() => ['--lane-0', '--hold-0', '--hold-2', '--lane-1'].map((v) => document.documentElement.style.getPropertyValue(v)));
     assert.deepEqual(painted, ['#ff3366', '#33ff99', '#33ff99', '#8ee6d8']);
   });

@@ -61,6 +61,16 @@ describe('settings', () => {
     });
   });
 
+  it('turns a speed into time on screen and back', async () => {
+    const { approachFor, speedOf, sanitizeSettings } = await loadSettings();
+    expect([approachFor(1), approachFor(2), approachFor(0.5)]).toEqual([750, 375, 1500]);
+    for (let step = 8; step <= 50; step++) {
+      const approachMs = approachFor(step / 20);
+      expect(Math.round(speedOf(approachMs) * 20)).toBe(step);
+      expect(sanitizeSettings({ approachMs }).approachMs).toBe(approachMs);
+    }
+  });
+
   it('keeps usable colours and replaces the others', async () => {
     saved.set('rhythm.settings', JSON.stringify({ colors: { lanes: ['#FF0000', 'red', 7], holds: '#00ff00', floor: '#12', judgements: 'x' } }));
     const { getSettings, updateSettings, DEFAULT_SETTINGS } = await loadSettings();
