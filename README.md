@@ -1,19 +1,68 @@
 # Rhythm
 
-Paste a YouTube link and play the song. Rhythm finds the beats and writes a four-lane chart in four
-difficulties, then puts you on a 3D stage with the song's artwork on the video wall.
+**Paste a YouTube link and play the song.** Rhythm finds the beats, writes a four-lane chart in four
+difficulties, and puts you on a 3D stage with the song's artwork on the video wall.
 
-## Run it
+<p align="center">
+  <a href="https://github.com/HeEric2007/Rhythm/releases/latest/download/Rhythm-Mac.dmg"><img src="docs/images/download-mac.png" height="56" alt="Download for Mac"></a>
+  &nbsp;
+  <a href="https://github.com/HeEric2007/Rhythm/releases/latest/download/Rhythm-Windows.exe"><img src="docs/images/download-windows.png" height="56" alt="Download for Windows"></a>
+  &nbsp;
+  <a href="https://heeric2007.github.io/Rhythm/"><img src="docs/images/try-demo.png" height="56" alt="Try the demo in your browser"></a>
+</p>
 
-You need Node 22.18 or newer. ffmpeg is optional, for the few videos without AAC audio.
+![Playing a song: round notes come down a 3D stage in front of a crowd](docs/images/play.jpg)
 
-```sh
-npm install
-npm run setup   # downloads yt-dlp into bin/ and checks its checksum
-npm run dev     # http://localhost:5173
-```
+| Paste a link | Pick a difficulty | Make it yours |
+| --- | --- | --- |
+| ![Home screen with a field for a YouTube link](docs/images/home.jpg) | ![Song screen with four difficulties](docs/images/song.jpg) | ![Color themes in the settings](docs/images/colors.jpg) |
 
-For production: `npm run build && npm start`, which serves on port 4173.
+## Install
+
+It takes about a minute, and the security step is only needed once. Your computer asks because Rhythm is free and
+not signed with a paid developer certificate.
+
+### Mac
+
+**[Download for Mac](https://github.com/HeEric2007/Rhythm/releases/latest/download/Rhythm-Mac.dmg)** (macOS 13 or newer, any Mac).
+Keep **[the guide with buttons](https://heeric2007.github.io/Rhythm/#mac)** open: its button takes you straight to
+the right page in System Settings.
+
+1. **Open Rhythm-Mac.dmg** from your Downloads folder, and **drag Rhythm onto Applications**.
+
+   <img src="src/guide/mac-drag.webp" width="480" alt="The installer window with Rhythm and the Applications folder">
+
+2. **Open Rhythm** from Applications. Your Mac says it could not check it. Click **Done**, not the blue button.
+
+   <img src="src/guide/mac-blocked.webp" width="300" alt="The message “Rhythm” Not Opened, with the button Done">
+
+3. **[Open the guide](https://heeric2007.github.io/Rhythm/#mac) and click "Open Privacy & Security"** (or go there in
+   System Settings, and scroll down to Security). Click **Open Anyway**, then **Open Anyway** once more, and use
+   Touch ID or your password.
+
+   <img src="src/guide/mac-allow.webp" width="480" alt="Privacy & Security settings with Open Anyway">
+
+### Windows
+
+**[Download for Windows](https://github.com/HeEric2007/Rhythm/releases/latest/download/Rhythm-Windows.exe)** (Windows 10 or 11).
+The same steps with pictures are in **[the guide](https://heeric2007.github.io/Rhythm/#windows)**.
+
+1. **Open Rhythm-Windows.exe** from your Downloads folder. If the browser warns you, choose **Keep**.
+2. Windows shows a blue window. Click **More info**.
+
+   <img src="src/guide/windows-more.webp" width="400" alt="Windows protected your PC, with the link More info">
+
+3. Click **Run anyway**. Rhythm installs itself and opens. No admin password needed.
+
+   <img src="src/guide/windows-run.webp" width="400" alt="The same window with the button Run anyway">
+
+### Good to know
+
+- Songs, scores and settings stay on your computer. The app goes online only to load the songs you paste and to
+  look for updates on GitHub.
+- It keeps its YouTube downloader (yt-dlp) up to date by itself, and tells you when there is a new Rhythm.
+- The browser demo plays the demo song and your own audio files. YouTube links need the app.
+- YouTube's terms do not allow downloading videos without permission. Use links you have the right to use.
 
 ## Play
 
@@ -41,6 +90,18 @@ Settings, then Colors, has six themes and changes the color of each lane, the lo
 **If hits feel off**, especially with Bluetooth headphones, open Settings, then "Measure it for me",
 and tap along to 20 clicks.
 
+## Run it from the code
+
+You need Node 22.18 or newer. ffmpeg is optional, for the few videos without AAC audio.
+
+```sh
+npm install
+npm run setup   # downloads yt-dlp into bin/ and checks its checksum
+npm run dev     # http://localhost:5173
+```
+
+For production: `npm run build && npm start`, which serves on port 4173.
+
 ## How it works
 
 1. `server/` fetches a video's audio with yt-dlp and caches it. Audio files never leave the browser.
@@ -57,9 +118,18 @@ and tap along to 20 clicks.
 npm test                             # unit tests
 npm run build && npm run test:e2e    # plays the game in Chrome
 npm run demo-chart                   # after changing the demo song or the chart generator
+npm run app                          # the desktop app, from the code
+npm run app:build && npm run test:app
+npm run site:build && npm run test:site
 ```
 
-## Put it online
+## Publish
+
+- **Website:** every push to `main` updates https://heeric2007.github.io/Rhythm/.
+- **App:** raise `version` in `package.json`, commit, then `git tag v1.2.3 && git push --tags`. GitHub builds and
+  tests both apps and adds them to a draft release; publish it when it is complete.
+
+## Run your own server
 
 The Dockerfile builds one image with everything in it:
 
