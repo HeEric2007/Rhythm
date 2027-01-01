@@ -1,7 +1,7 @@
 import { reducedMotion, setMotionOverride } from '../app/nav.ts';
 import { approachFor, getSettings, speedOf, updateSettings } from '../store/settings.ts';
 import type { Settings } from '../types.ts';
-import { button, choice, openDialog, slider, toggle } from '../ui/controls.ts';
+import { button, openDialog, slider, toggle } from '../ui/controls.ts';
 import { h, keyName } from '../ui/dom.ts';
 import { tabs, type Tab } from '../ui/tabs.ts';
 import { openCalibration } from './calibrate.ts';
@@ -45,8 +45,6 @@ const playTab: Tab = {
       section(
         'Notes',
         speedSlider().el,
-        choice<Settings['view']>({ label: 'View', options: [{ value: 'stage', label: '3D' }, { value: 'flat', label: 'Flat' }], value: s.view, onChange: (view) => updateSettings({ view }) }),
-        choice<Settings['scroll']>({ label: 'Notes move (flat view)', options: [{ value: 'down', label: 'Down' }, { value: 'up', label: 'Up' }], value: s.scroll, onChange: (scroll) => updateSettings({ scroll }) }),
       ),
       section('While you play', ...playSettings(s)),
       section(

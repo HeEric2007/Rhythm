@@ -141,7 +141,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
   const pauseButton = h('button', { type: 'button', class: 'pause-button', 'aria-label': 'Pause', onClick: () => pause() }, h('i'), h('i'));
   const el = h(
     'main',
-    { class: 'play' },
+    { class: 'play', 'data-score': settings.layout.score },
     canvas,
     h('div', { class: 'play-info' }, h('b', null, meta.title), h('span', null, `${DIFFICULTY_NAME[difficulty]}${watch ? ', replay' : autoplay ? ', playing itself' : ''}`), labels.length ? h('span', { class: 'play-mods' }, labels.join(', ')) : null),
     pauseButton,
@@ -194,6 +194,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       stopListening = onSettings((next) => {
         session.updateSettings(next);
         fps.hidden = !next.showFps;
+        el.dataset.score = next.layout.score;
       });
       debug = window.setInterval(() => {
         if (fps.hidden) return;

@@ -178,7 +178,7 @@ export class GameSession implements JudgeSink {
     this.renderer = new StageRenderer(
       canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, settings.colors, options.safeArea, settings.view,
     );
-    applyLook(this.renderer, this.settings, this.redraw);
+    applyLook(this.renderer, this.settings, this.redraw, options.section !== undefined);
     if (options.modelWidth) this.renderer.setModel(options.modelWidth);
     this.renderer.setScene(options.art ?? null, beatmap.energy, beatmap.durationMs);
     this.renderer.hud = options.hud ?? true;
@@ -332,7 +332,7 @@ export class GameSession implements JudgeSink {
     this.renderer.seek();
     this.renderer.setScroll(s.scroll);
     this.renderer.setView(s.view);
-    applyLook(this.renderer, s, this.redraw);
+    applyLook(this.renderer, s, this.redraw, this.options.section !== undefined);
     this.redraw();
   }
 

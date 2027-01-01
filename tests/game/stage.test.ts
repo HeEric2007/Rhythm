@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { planCountdown } from '../../src/game/countdown.ts';
 import { layoutStage, NO_INSETS } from '../../src/game/layout.ts';
+import { DEFAULT_SHAPE, sanitizeShape, SHAPE_RANGE } from '../../src/store/layout.ts';
+import { COMBO_PLACES, SCORE_PLACES, type StageShape } from '../../src/types.ts';
 
 describe('layoutStage', () => {
   it('centres a highway of 64 to 112 px lanes', () => {
@@ -71,6 +73,87 @@ describe('the 3D camera', () => {
     const fast = project(l, l.receptor) - project(l, l.receptor - step);
     const slow = project(l, l.top + step) - project(l, l.top);
     expect(fast / slow).toBeLessThan(7);
+  });
+});
+
+describe('a stage of their own', () => {
+  const screens = [[1440, 900, 1], [1280, 720, 1], [390, 844, 3], [360, 640, 2], [844, 390, 2], [700, 1000, 1.5], [2560, 1080, 1], [1024, 1366, 2], [640, 400, 1]] as const;
+  const safe = { top: 20, right: 10, bottom: 20, left: 10 };
+  const shapes: StageShape[] = [];
+  const extremes = (key: keyof typeof SHAPE_RANGE): number[] => [SHAPE_RANGE[key][0], DEFAULT_SHAPE[key], SHAPE_RANGE[key][1]];
+  for (const noteSize of extremes('noteSize')) for (const laneWidth of extremes('laneWidth')) for (const camera of extremes('camera')) {
+    for (const combo of COMBO_PLACES) for (const score of SCORE_PLACES) shapes.push({ noteSize, laneWidth, camera, combo, score });
+  }
+  const views = [['stage', 'down'], ['flat', 'down'], ['flat', 'up']] as const;
+  const each = (check: (l: ReturnType<typeof layoutStage>, shape: StageShape, deep: boolean, dpr: number) => void): void => {
+    for (const [w, h, dpr] of screens) for (const [view, scroll] of views) for (const shape of shapes) {
+      check(layoutStage(w * dpr, h * dpr, dpr, scroll, safe, view, true, shape), shape, view === 'stage', dpr);
+    }
+  };
+
+  it('is the usual one until something is changed', () => {
+    for (const [w, h, dpr] of screens) for (const [view, scroll] of views) {
+      expect(layoutStage(w * dpr, h * dpr, dpr, scroll, safe, view, true, { ...DEFAULT_SHAPE })).toEqual(layoutStage(w * dpr, h * dpr, dpr, scroll, safe, view));
+    }
+  });
+
+  it('keeps every note in its lane and on the screen', () => {
+    each((l, _, deep, dpr) => {
+      expect(l.noteW).toBeLessThanOrEqual(l.lane - 2 * dpr);
+      expect(l.left).toBeGreaterThanOrEqual(0);
+      expect(l.left + l.lane * 4).toBeLessThanOrEqual(l.width);
+      expect(l.lane / dpr).toBeGreaterThan(40);
+      expect(Math.abs(l.left + l.lane * 2 - l.cx)).toBeLessThanOrEqual(1);
+      expect(l.receptor - l.noteH / 2).toBeGreaterThan(0);
+      expect(l.receptor + l.noteH / 2).toBeLessThan(l.height);
+      expect(l.errorBar).toBeGreaterThan(0);
+      expect(l.errorBar).toBeLessThan(l.height);
+      // Where they appear, notes are inside the picture too.
+      if (deep) {
+        const scale = l.focal / (l.focal + l.travel);
+        const y = l.horizon + l.focal * scale;
+        expect(y - (l.noteH * scale) / 2).toBeGreaterThanOrEqual(0);
+      }
+    });
+  });
+
+  it('never moves the beat: notes meet the receptor at any camera angle', () => {
+    each((l, shape, deep) => {
+      if (!deep) return;
+      const y = (away: number): number => l.horizon + l.focal / (1 + away / l.focal);
+      expect(y(0)).toBeCloseTo(l.receptor);
+      expect(l.focal / (l.focal + l.travel)).toBeCloseTo(shape.camera, 2);
+      expect(l.receptor - l.travel).toBe(l.top);
+    });
+  });
+
+  it('keeps combo and score on the screen, and beside the highway when they belong there', () => {
+    each((l, shape) => {
+      const digits = l.comboText * 2.75;
+      expect(l.comboX - digits / 2).toBeGreaterThanOrEqual(0);
+      expect(l.comboX + digits / 2).toBeLessThanOrEqual(l.width);
+      // Never on the side of the score.
+      if (l.comboX !== l.cx && !l.narrow) expect(Math.sign(l.comboX - l.cx)).toBe(l.hudRight < l.cx ? 1 : -1);
+      expect(l.combo - l.comboText / 2).toBeGreaterThanOrEqual(0);
+      expect(l.combo + l.comboText / 2).toBeLessThan(l.height);
+      if (shape.combo === 'off') expect(l.comboText).toBe(0);
+      const block = l.scoreText * 7.6;
+      expect(l.hudRight - block).toBeGreaterThanOrEqual(0);
+      expect(l.hudRight).toBeLessThanOrEqual(l.width);
+      expect(l.hudTop).toBeGreaterThan(0);
+      expect(l.hudTop + 2.5 * l.scoreText).toBeLessThan(l.height);
+      // The last line, with the distance to the best run.
+      if (!l.narrow) expect(l.hudTop + l.scoreText * 1.24 + 30 * l.scale + l.accuracyText * 2.35).toBeLessThan(l.height);
+      const middle = l.hudTop + 2 * l.scoreText;
+      const half = 2 * l.lane * (l.focal > 0 ? (middle - l.horizon) / l.focal : 1);
+      if (l.hudBacked && l.hudRight < l.cx) expect(l.hudRight).toBeLessThan(l.cx - half);
+      if (shape.score.startsWith('bottom') && l.hudTop > l.height / 2) expect(Math.abs(l.hudRight - block / 2 - l.cx)).toBeGreaterThan(l.lane * 2);
+    });
+  });
+
+  it('accepts only what the sliders can make', () => {
+    expect(sanitizeShape({ noteSize: 9, laneWidth: -1, camera: NaN, combo: 'moon', score: 'bottomLeft' })).toEqual({ ...DEFAULT_SHAPE, noteSize: 1.1, laneWidth: 0.7, score: 'bottomLeft' });
+    expect(sanitizeShape('x')).toEqual(DEFAULT_SHAPE);
   });
 });
 

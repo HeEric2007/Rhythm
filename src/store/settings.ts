@@ -1,5 +1,6 @@
 import { HIT_SOUNDS, SKINS, type Settings } from '../types.ts';
 import { DEFAULT_COLORS, sanitizeColors } from './colors.ts';
+import { DEFAULT_SHAPE, sanitizeShape } from './layout.ts';
 import { readJson, writeJson } from './storage.ts';
 
 const KEY = 'rhythm.settings';
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   skin: 'circle',
   skinTint: true,
   hitSound: 'tick',
+  layout: DEFAULT_SHAPE,
   reducedMotion: null,
   showFps: false,
   health: false,
@@ -55,6 +57,7 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
     skin: one(r.skin, SKINS, base.skin),
     skinTint: typeof r.skinTint === 'boolean' ? r.skinTint : base.skinTint,
     hitSound: one(r.hitSound, HIT_SOUNDS, base.hitSound),
+    layout: sanitizeShape(r.layout, base.layout),
     reducedMotion:
       r.reducedMotion === null || typeof r.reducedMotion === 'boolean' ? r.reducedMotion : base.reducedMotion,
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,

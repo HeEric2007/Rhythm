@@ -1,10 +1,11 @@
 import { SKIN_NAME } from '../store/looks.ts';
+import { DEFAULT_SHAPE, SHAPE_RANGE } from '../store/layout.ts';
 import { importPicture, ownPicture } from '../store/pictures.ts';
 import { getSettings, updateSettings } from '../store/settings.ts';
 import { lockReason } from '../store/unlocks.ts';
-import { SKINS } from '../types.ts';
+import { SKINS, type Settings, type StageShape } from '../types.ts';
 import { cards, filePicker } from '../ui/cards.ts';
-import { toggle } from '../ui/controls.ts';
+import { button, choice, slider, toggle } from '../ui/controls.ts';
 import { h } from '../ui/dom.ts';
 import { skinIcon } from '../ui/icons.ts';
 import { tabs, type Tab } from '../ui/tabs.ts';
@@ -24,6 +25,7 @@ export function lookTab(): Tab {
       const parts: Tab[] = [
         { id: 'colors', label: 'Colors', panel: () => [colorControls()] },
         { id: 'notes', label: 'Notes', panel: () => [skinControls()] },
+        { id: 'layout', label: 'Layout', panel: () => [layoutControls()] },
       ];
       const { bar, panel, leave } = tabs({ label: 'Look', tabs: parts, start: lastOpen, onChange: (id) => (lastOpen = id) });
       stop = () => {
@@ -71,4 +73,63 @@ function skinControls(): HTMLElement {
     h('p', { class: 'hint' }, 'The middle of your picture becomes the note. It stays on this device.'),
   );
   return heading('Shape', shapes.el, own);
+}
+
+const share = (v: number): string => `${Math.round(v * 100)}%`;
+/** The camera is stored as a size, but players think in angles. */
+const angle = (v: number): string => `${Math.round(v * 90)}°`;
+
+function layoutControls(): HTMLElement {
+  const el = h('div', { class: 'stack-24' });
+  const change = (patch: Partial<StageShape>): void => void updateSettings({ layout: { ...getSettings().layout, ...patch } });
+  const size = (key: keyof typeof SHAPE_RANGE, label: string, format: (v: number) => string): HTMLElement => {
+    const [min, max, step] = SHAPE_RANGE[key];
+    return slider({ label, min, max, step, value: getSettings().layout[key], format, onInput: (v) => change({ [key]: v }) }).el;
+  };
+  const build = (): void => {
+    const { view, scroll, layout } = getSettings();
+    const camera = size('camera', 'Camera angle', angle);
+    const direction = choice<Settings['scroll']>({ label: 'Notes move (flat view)', options: [{ value: 'down', label: 'Down' }, { value: 'up', label: 'Up' }], value: scroll, onChange: (v) => updateSettings({ scroll: v }) });
+    const turn = (v: Settings['view']): void => {
+      camera.hidden = v === 'flat';
+      direction.hidden = v === 'stage';
+    };
+    turn(view);
+    el.replaceChildren(
+      choice<Settings['view']>({
+        label: 'View', options: [{ value: 'stage', label: '3D' }, { value: 'flat', label: 'Flat' }], value: view,
+        onChange: (v) => {
+          updateSettings({ view: v });
+          turn(v);
+        },
+      }),
+      camera,
+      direction,
+      size('laneWidth', 'Lane width', share),
+      size('noteSize', 'Note size', share),
+      choice<StageShape['combo']>({
+        label: 'Combo', options: [{ value: 'center', label: 'Middle' }, { value: 'above', label: 'Top' }, { value: 'side', label: 'Side' }, { value: 'off', label: 'Off' }],
+        value: layout.combo, onChange: (combo) => change({ combo }),
+      }),
+      corners(layout.score, (score) => change({ score })),
+      h('p', { class: 'hint' }, 'Notes are on the beat in every layout. On a narrow screen, what has no room beside the lanes goes to the top.'),
+      h('div', { class: 'row' }, button('Reset layout', () => {
+        updateSettings({ layout: DEFAULT_SHAPE });
+        build();
+      })),
+    );
+  };
+  build();
+  return el;
+}
+
+function corners(value: StageShape['score'], onChange: (v: StageShape['score']) => void): HTMLElement {
+  const el = choice<StageShape['score']>({
+    label: 'Score',
+    options: [{ value: 'topLeft', label: 'Top left' }, { value: 'topRight', label: 'Top right' }, { value: 'bottomLeft', label: 'Bottom left' }, { value: 'bottomRight', label: 'Bottom right' }],
+    value,
+    onChange,
+  });
+  el.classList.add('corners');
+  return el;
 }

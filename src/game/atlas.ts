@@ -52,10 +52,10 @@ export class GlyphAtlas {
       for (let d = 0; d < 10; d++) w = Math.max(w, g.measureText(String(d)).width);
       return Math.ceil(w);
     };
-    this.advanceBig = digitWidth(layout.bigText);
+    this.advanceBig = digitWidth(layout.comboText);
     this.advanceScore = digitWidth(layout.scoreText);
     this.advanceAccuracy = digitWidth(layout.accuracyText);
-    for (let d = 0; d < 10; d++) add(String(d), layout.bigText, this.advanceBig);
+    for (let d = 0; d < 10; d++) add(String(d), layout.comboText, this.advanceBig);
     for (let d = 0; d < 10; d++) add(String(d), layout.scoreText, this.advanceScore);
     add(',', layout.scoreText);
     for (let d = 0; d < 10; d++) add(String(d), layout.accuracyText, this.advanceAccuracy);

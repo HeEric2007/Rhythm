@@ -49,3 +49,9 @@
 .sound-row label:hover input { border-color: var(--ice); }
 .sound-row input:checked { border: 6px solid var(--amber); }
 .sound-row input:checked + span { font-weight: 650; }
+
+.corners .choice-row { display: grid; grid-template-columns: 1fr 1fr; }
+/* On a phone the score is a strip at the top, and the names of the mods stand where it leaves room. */
+@media (max-width: 599px) {
+  .play:is([data-score='topLeft'], [data-score='bottomLeft']):not(:has(.practice)) .play-info:has(.play-mods) { left: auto; right: calc(var(--s-16) + var(--safe-right)); max-width: calc(100vw - 17.25rem); text-align: right; }
+}

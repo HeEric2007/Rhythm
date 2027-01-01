@@ -122,6 +122,19 @@ export interface StageColors {
   judgements: [string, string, string, string, string];
 }
 
+export const COMBO_PLACES = ['center', 'above', 'side', 'off'] as const;
+export const SCORE_PLACES = ['topRight', 'topLeft', 'bottomRight', 'bottomLeft'] as const;
+
+/** The player's changes to the stage. Sizes are shares of what fits the screen best. */
+export interface StageShape {
+  noteSize: number;
+  laneWidth: number;
+  /** Size of a note where it appears, compared with the receptor: small is a low and dramatic camera. 3D only. */
+  camera: number;
+  combo: (typeof COMBO_PLACES)[number];
+  score: (typeof SCORE_PLACES)[number];
+}
+
 export interface Settings {
   /** KeyboardEvent.code per lane. */
   keys: [string, string, string, string];
@@ -143,6 +156,7 @@ export interface Settings {
   /** The player's own picture takes the color of its lane. */
   skinTint: boolean;
   hitSound: HitSoundId;
+  layout: StageShape;
   /** null = follow the OS. */
   reducedMotion: boolean | null;
   showFps: boolean;

@@ -1,10 +1,11 @@
-import type { Judgement, SkinId, StageColors } from '../types.ts';
+import type { Judgement, SkinId, StageColors, StageShape } from '../types.ts';
 import { GlyphAtlas, Glyph } from './atlas.ts';
 import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
 import { HIT_WINDOW, RANKS, WINDOWS } from './judge.ts';
 import { drawFeverEdges, drawGap, drawHealth } from './hud.ts';
 import { layoutStage, NO_INSETS } from './layout.ts';
+import { DEFAULT_SHAPE, sameShape } from '../store/layout.ts';
 import { PaceGuard } from './pace.ts';
 import type { Insets, StageLayout, View } from './layout.ts';
 import { C, COLORS, fillColors } from './palette.ts';
@@ -88,6 +89,7 @@ export class StageRenderer {
   private safe: Insets;
   private scroll: 'down' | 'up';
   private view: View;
+  private stageShape: StageShape = DEFAULT_SHAPE;
   private scenery: Scenery | null = null;
   private art: ArtSource | null = null;
   private light = 0.7;
@@ -207,6 +209,12 @@ export class StageRenderer {
     if (view === this.view) return;
     this.view = view;
     this.seek();
+    this.relayout();
+  }
+
+  setShape(shape: StageShape): void {
+    if (sameShape(shape, this.stageShape)) return;
+    this.stageShape = shape;
     this.relayout();
   }
 
@@ -696,7 +704,7 @@ export class StageRenderer {
     const { buf: b, layout: l, atlas } = this;
     const mid = l.comboX;
     const deep = l.focal > 0;
-    if (this.combo > 1) {
+    if (this.combo > 1 && l.comboText > 0) {
       // Every fiftieth hit in a row lands harder.
       const round = this.combo % 50 === 0;
       const age = Math.max(0, now - this.popAt) / (round ? POP_MS * 3 : POP_MS);
@@ -717,7 +725,12 @@ export class StageRenderer {
         b[o + 1] = pop === 1 ? Math.round(l.combo - h / 2) : l.combo - h / 2;
         b[o + 2] = w;
         b[o + 3] = h;
-        b[o + 11] = 0.5;
+        b[o + 11] = l.comboX === l.cx ? 0.5 : 0.85;
+      }
+      if (l.comboX !== l.cx) {
+        const o = this.glyph(Glyph.Combo, C.Muted);
+        b[o] = Math.round(mid - atlas.w[Glyph.Combo] / 2);
+        b[o + 1] = Math.round(l.combo + l.comboText * 0.5);
       }
     }
     const age = Math.max(0, now - this.wordAt) / WORD_MS;
@@ -799,6 +812,17 @@ export class StageRenderer {
     if (gap < 1 || this.reducedMotion || dt > 100 || dt < 0) this.shownScore = this.score;
     else this.shownScore += gap * Math.min(1, dt / 70);
 
+    if (l.hudBacked) {
+      const rows = l.scoreText * 2.7 + (this.racing && !l.narrow ? l.accuracyText : 0);
+      o = this.quad(C.Highway);
+      b[o] = l.hudRight - l.scoreText * 7.5;
+      b[o + 1] = l.hudTop;
+      b[o + 2] = l.scoreText * 7.7;
+      b[o + 3] = rows;
+      b[o + 4] = l.scoreText;
+      b[o + 6] = 30 * s;
+      b[o + 11] = 0.85;
+    }
     this.drawRank();
 
     // Seven fixed places; leading zeros stay as faint placeholders.
@@ -896,7 +920,7 @@ export class StageRenderer {
     const { buf: b, layout: l, atlas } = this;
     const slot = Glyph.Count + this.countdown;
     const mid = l.cx;
-    const y = l.combo;
+    const y = l.middle;
     const size = l.bigText * 1.9;
     const swell = this.reducedMotion ? 0 : this.countPhase * 10 * l.scale;
     let o = this.quad(C.Highway);
@@ -946,7 +970,7 @@ export class StageRenderer {
     const width = Math.round((this.boxWidth * scale) / dpr);
     const height = Math.round((this.boxHeight * scale) / dpr);
     if (this.modelWidth && width > 1) scale = width / this.modelWidth;
-    this.layout = layoutStage(Math.max(1, width), Math.max(1, height), scale, this.scroll, this.safe, this.view, this.hud);
+    this.layout = layoutStage(Math.max(1, width), Math.max(1, height), scale, this.scroll, this.safe, this.view, this.hud, this.stageShape);
     if (width < 2 || height < 2) return;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
