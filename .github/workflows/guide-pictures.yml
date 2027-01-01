@@ -1,0 +1,33 @@
+name: Guide pictures
+# Takes the pictures for the install guide on clean Mac and Windows machines. Started by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [guide-pictures]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm run app:pack
+      - run: bash scripts/guide-mac.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: mac, path: shots }
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm run app:pack
+        shell: bash
+      - run: ./scripts/guide-windows.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows, path: shots }
