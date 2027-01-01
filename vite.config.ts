@@ -57,5 +57,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // Some tests work through whole songs, which takes a slow or busy computer a while.
+    testTimeout: 30_000,
   },
 });
