@@ -99,6 +99,11 @@ export class SongClock {
     return this.originSong + (perfMs + this.offset - this.originAudio) * this.rate;
   }
 
+  /** Audio time that is audible at a perf time, by the latest measurements. */
+  heardAt(perfMs: number): number {
+    return perfMs + this.target;
+  }
+
   /** Audio time at which `songMs` is heard. */
   audioAt(songMs: number): number {
     return this.originAudio + (songMs - this.originSong) / this.rate;

@@ -1,0 +1,108 @@
+/* ---------- Faces of players ---------- */
+
+/* ---------- Joining ---------- */
+.link-row .code-input { flex: 1 1 9rem; text-transform: uppercase; letter-spacing: 0.18em; font-weight: 750; font-stretch: 118%; font-size: var(--t-large); }
+.together[data-busy] .btn { opacity: 0.55; }
+
+/* ---------- The lobby ---------- */
+.party { min-height: 100dvh; display: flex; flex-direction: column; gap: var(--s-24); padding: calc(var(--s-12) + var(--safe-top)) calc(var(--margin) + var(--safe-right)) calc(var(--s-48) + var(--safe-bottom)) calc(var(--margin) + var(--safe-left)); }
+.party > * { width: 100%; max-width: var(--content); margin-inline: auto; }
+.party-panes { display: grid; gap: var(--s-32); }
+.party-panes > * { min-width: 0; }
+/* On a phone the code makes way for the players once somebody is there. */
+.party-about { display: contents; }
+.party-code { order: 1; }
+.party-song { order: -2; }
+.party[data-alone] .party-code { order: -1; }
+.party .btn:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
+
+.party-code { padding: var(--s-16) var(--s-24) var(--s-24); border-radius: calc(var(--radius) * 2); background: var(--panel); }
+.party-code > :empty { display: none; }
+.party-code h2 { font-size: var(--t-body); }
+.code { font-size: clamp(2.75rem, 1.5rem + 7vw, 4.5rem); font-weight: 850; font-stretch: 125%; line-height: 1; letter-spacing: 0.08em; color: var(--amber); user-select: all; }
+
+.party-song-row { display: flex; align-items: center; gap: var(--s-16); }
+.party-song-row > :last-child { min-width: 0; }
+.party-song h2 { font-size: var(--t-title); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0.1em; }
+.party-cover { flex: none; width: 9rem; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; background: var(--raised); }
+.party-cover > * { width: 100%; height: 100%; object-fit: cover; }
+.party-mods { color: var(--muted); }
+.party-mods b { color: var(--amber); font-weight: 650; }
+.party-songs { padding-top: 0; }
+
+.seats li { display: flex; align-items: center; gap: var(--s-12); min-height: 4rem; padding: var(--s-8) 0; border-top: 1px solid var(--line); }
+.seat-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.seat-name { display: flex; align-items: flex-start; gap: var(--s-8); min-width: 0; }
+/* The badge with its level on the line of the name, so that what the player is doing fits below it. */
+.seat-name .player-badge { flex: 0 1 auto; align-items: flex-start; padding: var(--s-4) 0; }
+.seat-name .player-row-name { flex-direction: row; align-items: baseline; gap: var(--s-8); }
+.seat-name .player-row-name span { flex: none; }
+.seat-more, .seat .progress-track { margin-left: calc(2.25rem + var(--s-12)); }
+.seat-more { margin-top: -1.25rem; display: flex; flex-wrap: wrap; column-gap: var(--s-12); pointer-events: none; }
+.seat-state { color: var(--muted); font-size: var(--t-small); }
+.seat[data-state='ready'] .seat-state { color: var(--good); font-weight: 650; }
+.seat[data-state='ready'] .seat-state::before { content: '✓ '; }
+.seat:is([data-state='failed'], [data-state='lost']) .seat-state { color: #ff9a90; }
+.seat[data-state='lost'] .badge-face { opacity: 0.45; }
+.seat .progress-track { height: 4px; margin-top: var(--s-4); }
+.podium .portrait { box-shadow: 0 0 0 3px var(--accent); }
+
+.reactions { display: flex; flex-wrap: wrap; gap: var(--s-8); }
+.reaction { min-height: var(--target); padding: 0 var(--s-12); border: 1.5px solid var(--line); border-radius: 1.5rem; background: none; cursor: pointer; transition: border-color var(--effect-fast), opacity var(--effect-fast); }
+.reaction:hover { border-color: var(--ice); }
+.reaction[aria-disabled] { opacity: 0.5; }
+.bubble { flex: none; margin-left: auto; padding: 0 var(--s-12); border-radius: 1rem; background: var(--ice); color: var(--ground); font-weight: 700; animation: pop var(--spatial-fast); }
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+
+.party-diffs { gap: var(--s-8); }
+.party-diffs .choice-row label span:last-child { align-content: center; line-height: 1.3; }
+.party-diffs .choice-row > label > span { padding: var(--s-8) 0; }
+.party-diffs .choice-row .num { min-height: 0; border: 0; font-size: var(--t-small); font-weight: 500; }
+.party-status:not(.form-error) { color: var(--muted); }
+.party-actions .btn-note { min-height: 3.25rem; }
+/* With eight players the list is long, and the start should stay in reach. */
+.party-go { position: sticky; bottom: 0; z-index: 1; padding-block: var(--s-16) calc(var(--s-16) + var(--safe-bottom)); background: linear-gradient(transparent, var(--ground) 1rem); }
+
+@media (min-width: 840px) {
+  .party-about { display: flex; flex-direction: column; gap: var(--s-32); }
+  .party-about > * { order: 0 !important; }
+  .party-panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-64); padding-top: var(--s-24); }
+  .party-cover { width: 11rem; }
+}
+
+/* ---------- While playing ---------- */
+.party-menu { position: absolute; top: calc(3.5rem + var(--safe-top)); left: calc(var(--s-12) + var(--safe-left)); width: 16rem; padding: var(--s-16); border: 1.5px solid var(--line-strong); border-radius: calc(var(--radius) * 2); background: rgb(13 18 32 / 0.94); z-index: 1; }
+.party-menu .btn { justify-content: space-between; }
+.party-out { position: absolute; inset: auto 0 calc(38% + var(--safe-bottom)); margin-inline: auto; width: fit-content; max-width: calc(100vw - 2rem); padding: var(--s-12) var(--s-24); border-radius: calc(var(--radius) * 2); background: rgb(9 13 24 / 0.86); text-align: center; pointer-events: none; }
+.party-out b { color: var(--miss); }
+
+/* ---------- Results ---------- */
+.party-results { justify-content: flex-start; gap: var(--s-24); }
+.party-verdict { font-size: var(--t-large); font-weight: 700; }
+.podium { display: flex; justify-content: center; align-items: end; gap: var(--s-8); max-width: 40rem; width: 100%; margin-inline: auto; }
+.podium li { flex: 0 1 33%; display: flex; flex-direction: column; align-items: center; gap: var(--s-4); min-width: 0; text-align: center; }
+/* The winner in the middle, as it has always been. */
+.podium li:nth-child(1) { order: 2; }
+.podium li:nth-child(2) { order: 1; }
+.podium li:nth-child(3) { order: 3; }
+.podium-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.podium-block { width: 100%; height: calc(9.5rem - var(--at) * 2.25rem); margin-top: var(--s-4); padding-top: var(--s-12); border-radius: var(--radius) var(--radius) 0 0; background: var(--raised); font-size: var(--t-large); transform-origin: bottom; animation: rise var(--spatial) both; }
+.podium [data-place='1'] .podium-block { background: var(--amber); color: var(--on-amber); box-shadow: inset 0 2px 0 var(--amber-lit); }
+@keyframes rise { from { transform: scaleY(0); } }
+
+.standing { display: flex; align-items: center; gap: var(--s-12); min-height: 3.75rem; padding: var(--s-8) var(--s-12); border-top: 1px solid var(--line); }
+.standing[data-me] { background: var(--panel); border-radius: var(--radius); }
+.standing-place { width: 1.25rem; text-align: center; font-weight: 700; color: var(--muted); }
+.standing-score { font-size: var(--t-large); }
+.standing-grade { width: 2.25rem; text-align: right; font-weight: 850; font-stretch: 125%; font-size: var(--t-large); color: var(--ice); }
+.standing-grade:is([data-grade='S'], [data-grade='SS']) { color: var(--amber); }
+.standing[data-none] { opacity: 0.7; }
+@media (max-width: 599px) {
+  .standing { padding-inline: var(--s-8); gap: var(--s-8); }
+  .standing-score { font-size: var(--t-body); }
+  /* The name needs the room. */
+  .standing .player-row-name span { display: none; }
+}
+
+/* The next song is always one click away, however many players there are. */
+.party-results .results-actions { position: sticky; bottom: 0; padding-block: var(--s-16) calc(var(--s-16) + var(--safe-bottom)); background: linear-gradient(transparent, var(--ground) 1rem); }

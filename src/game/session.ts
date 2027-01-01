@@ -62,6 +62,8 @@ export interface GameSessionOptions {
   replay?: Replay;
   /** Practice: play from here to there again and again. `chart` has only the notes of this part. */
   section?: Section;
+  /** Others play the same song at this moment: nothing stops it, and whoever fails watches the rest. */
+  live?: boolean;
   /** Run without audio, from performance.now(). */
   silent?: boolean;
   /** Start over at the end instead of calling onEnd. */
@@ -77,8 +79,8 @@ export interface GameSessionOptions {
   onEnd(result: PlayResult, record: RunRecord): void;
   /** Practice: the section has been played once more, and starts over. */
   onPass?(result: PlayResult): void;
-  /** The run is lost: the session has stopped and waits for restart() or playOn(). */
-  onFail?(reason: 'miss' | 'health'): void;
+  /** The run is lost: the session has stopped and waits for restart() or playOn(). A live one goes on with this result. */
+  onFail?(reason: 'miss' | 'health', result: PlayResult): void;
   /** The session has paused itself (hidden tab, lost focus, audio interrupted). */
   onPauseRequest(): void;
 }
@@ -152,6 +154,10 @@ export class GameSession implements JudgeSink {
   private fragile = false;
   private health: Health | null = null;
   private lost = false;
+  /** Lost in a live session: the song goes on, but nothing counts any more. */
+  private out = false;
+  /** Live: when song time 0 is heard, on the timeline of performance.now(). */
+  private startAt = 0;
   /** The speed was changed during a pause. */
   private startOver = false;
   private stoppedAt = 0;
@@ -187,7 +193,7 @@ export class GameSession implements JudgeSink {
     this.renderer.veil = veilFor(this.mode.mods);
     this.renderer.onLayout = this.onLayout;
     this.renderer.onContextLost = () => {
-      if (!this.robot) this.interrupt();
+      if (!this.robot && !options.live) this.interrupt();
     };
 
     this.endAt = this.findEnd();
@@ -202,13 +208,16 @@ export class GameSession implements JudgeSink {
       engine.setEffectsVolume(settings.hitVolume);
       this.sounds = new HitSounds(engine, settings.hitSound);
       this.unsubscribe = engine.onStateChange((running) => {
-        if (!running) this.interrupt();
+        if (options.live) void this.catchUp(running);
+        else if (!running) this.interrupt();
       });
     }
     if (!this.robot) {
       // Before LaneInput: pausing first keeps its release-on-blur from dropping holds.
-      window.addEventListener('blur', this.interrupt);
-      document.addEventListener('visibilitychange', this.onVisibility);
+      if (!options.live) {
+        window.addEventListener('blur', this.interrupt);
+        document.addEventListener('visibilitychange', this.onVisibility);
+      }
       this.input = new LaneInput({
         keys: settings.keys,
         touchTarget,
@@ -223,12 +232,16 @@ export class GameSession implements JudgeSink {
 
   /**
    * Resolves when the song is running. Call from a user gesture the first time.
-   * `take` is a copy of the song made for the speed in `mode`.
+   * `take` is a copy of the song made for the speed in `mode`. `startsAt` is for a live session: when the music starts.
    */
-  async start(take?: Take): Promise<void> {
+  async start(take?: Take, startsAt?: Promise<number>): Promise<void> {
     if (this.phase !== 'idle') return;
     this.take = take ?? null;
     await Promise.all([loadStageFont(), this.engine?.unlock()]);
+    if (this.options.live) {
+      await this.engine?.settleClock();
+      this.startAt = (await startsAt) ?? performance.now() + LEAD_IN_MS;
+    }
     if (this.phase !== 'idle') return;
     this.renderer.refreshAtlas();
     this.begin(true);
@@ -341,6 +354,17 @@ export class GameSession implements JudgeSink {
     if (this.phase !== 'destroyed') this.renderer.setSafeArea(insets);
   }
 
+  /** For a window that gets no frames because nobody can see it: a live song must come to its end all the same. */
+  keepUp(): void {
+    const now = performance.now();
+    if (this.phase === 'playing' && now - this.lastFrame > 400) this.step(now, 0);
+  }
+
+  /** Live: go to the end at once, when nobody plays any more. */
+  endNow(): void {
+    if (this.phase === 'playing') this.finish();
+  }
+
   stats(): SessionStats {
     let sum = 0;
     let worst = 0;
@@ -423,16 +447,18 @@ export class GameSession implements JudgeSink {
         else this.renderer.release(lane, now);
       }
     }
-    this.judge.advance(t);
-    this.fever.step(this.settings.fever && this.renderer.hud ? this.judge.combo : 0, gap > 0 ? gap : 0);
+    if (!this.out) this.judge.advance(t);
+    this.fever.step(this.settings.fever && this.renderer.hud && !this.out ? this.judge.combo : 0, gap > 0 ? gap : 0);
     if (song >= this.frontier) {
       this.frontier = song;
       this.countdown = null;
     }
     if (this.lost) {
       this.lost = false;
-      this.halt(FAIL_FADE_MS);
-      this.options.onFail?.(this.fragile ? 'miss' : 'health');
+      const reason = this.fragile ? 'miss' : 'health';
+      if (this.options.live) this.drop();
+      else this.halt(FAIL_FADE_MS);
+      this.options.onFail?.(reason, this.result());
       return;
     }
     if (this.engine && !this.fading && !this.options.section && song >= this.endAt - END_FADE_MS * this.rate) {
@@ -447,7 +473,7 @@ export class GameSession implements JudgeSink {
     const { song, countdown } = this;
     r.score = this.judge.score;
     r.accuracy = this.judge.accuracy;
-    r.combo = this.judge.combo;
+    r.combo = this.out ? 0 : this.judge.combo;
     r.fever = this.fever.level * (r.reducedMotion ? 0.5 : 1);
     r.racing = this.ghost !== null && this.settings.ghost;
     // Slow enough to be read.
@@ -472,6 +498,13 @@ export class GameSession implements JudgeSink {
       if (beat >= 0 && beat < 3) {
         r.countdown = 3 - Math.floor(beat);
         r.countPhase = beat % 1;
+      }
+    }
+    if (song < 0 && this.options.live) {
+      const left = -song / (1000 * this.rate);
+      if (left < 3) {
+        r.countdown = Math.ceil(left);
+        r.countPhase = 1 - (left % 1);
       }
     }
     const fadeIn = (now - this.fadeFrom) / FADE_IN_MS;
@@ -504,6 +537,10 @@ export class GameSession implements JudgeSink {
       this.frontier = section.fromMs;
       this.rewindUntil = performance.now() + REWIND_MS;
       this.play(this.countdown.from, REWIND_MS, 250);
+    } else if (this.options.live) {
+      this.song = (performance.now() - this.startAt) * this.rate;
+      this.frontier = this.song;
+      this.play(0, 0, 0);
     } else {
       const first = this.data.count ? this.data.times[0] : 0;
       const lead = Math.max(MIN_LEAD_MS, Math.max(LEAD_IN_MS, this.settings.approachMs + MIN_LEAD_MS) - first / this.rate);
@@ -524,7 +561,7 @@ export class GameSession implements JudgeSink {
     if (this.engine) {
       void this.engine.unlock();
       this.engine.play(this.take ?? this.options.buffer!, {
-        atMs: at, leadInMs: lead, volume: this.settings.musicVolume, fadeInMs, rate: this.rate,
+        atMs: at, leadInMs: lead, heardAt: this.options.live ? this.startAt : undefined, volume: this.settings.musicVolume, fadeInMs, rate: this.rate,
       });
     } else {
       this.clock.lock();
@@ -544,9 +581,26 @@ export class GameSession implements JudgeSink {
     if (this.phase !== 'idle' && this.phase !== 'destroyed') this.draw(performance.now());
   };
 
+  /** Live: out of the game, but not out of the song. */
+  private drop(): void {
+    this.input!.enabled = false;
+    // Long notes that were held end here.
+    this.input!.releaseAll();
+    this.out = true;
+    this.lost = false;
+  }
+
+  /** Live: after the sound was interrupted, it comes back where the song is by then. */
+  private async catchUp(running: boolean): Promise<void> {
+    if (this.phase !== 'playing') return;
+    if (!running) return void this.engine!.unlock();
+    await this.engine!.settleClock();
+    if (this.phase === 'playing') this.play(0, 0, 0);
+  }
+
   private finish(): void {
     this.robot?.step(Infinity);
-    this.judge.advance(Infinity);
+    if (!this.out) this.judge.advance(Infinity);
     if (this.options.section) {
       this.options.onPass?.(this.result());
       this.engine?.stop(PASS_FADE_MS);
@@ -584,7 +638,7 @@ export class GameSession implements JudgeSink {
 
   private press(lane: number, at: number): void {
     this.renderer.press(lane);
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.out) return;
     const t = this.judgeTime(this.clock.at(at));
     this.recorder?.press(lane, t);
     this.judge.press(lane, t);
@@ -592,7 +646,7 @@ export class GameSession implements JudgeSink {
 
   private release(lane: number, at: number): void {
     this.renderer.release(lane, at);
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.out) return;
     const t = this.judgeTime(this.clock.at(at));
     this.recorder?.release(lane, t);
     this.judge.release(lane, t);

@@ -1,6 +1,7 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
 import type { Run } from '../app/run.ts';
 import { engine, type Song } from '../app/song.ts';
+import { partyPlay } from './party-play.ts';
 import { chartFor, isPlain, modeLabels } from '../game/mode.ts';
 import { makeTake, type Making } from '../audio/speed.ts';
 import { sectionChart } from '../game/practice.ts';
@@ -33,7 +34,7 @@ function sheet(title: string, about: Node[], actions: Node[]): HTMLElement {
 
 export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}): Screen {
   const { meta, beatmap, buffer } = song;
-  const { autoplay = false, practice, watch } = run;
+  const { autoplay = false, practice, watch, party } = run;
   const mode = watch ? watch.replay.mode : run.mode;
   const settings = getSettings();
   const labels = mode ? modeLabels(practice ? { ...mode, rate: 1 } : mode) : [];
@@ -49,7 +50,8 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
 
   const canvas = h('canvas', { role: 'img', 'aria-label': `${meta.title}, ${DIFFICULTY_NAME[difficulty]}` });
   const fps = h('output', { class: 'fps num', hidden: !settings.showFps });
-  const quit = (): void => (watch ? watch.back() : go(songScreen(song, difficulty)));
+  const together = party && partyPlay(party, song);
+  const quit = (): void => (together ? together.quit() : watch ? watch.back() : go(songScreen(song, difficulty)));
 
   const overlay = sheet('Paused', [], [
     button('Resume', () => resume(), { kind: 'note', hint: 'Esc' }),
@@ -65,7 +67,11 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     h('p', { class: 'hint' }, 'If you keep playing, this run is not recorded.'),
   ]);
 
-  const fail = (why: 'miss' | 'health'): void => {
+  const fail = (why: 'miss' | 'health', result: PlayResult): void => {
+    if (together) {
+      playedOn = true;
+      return together.out(result);
+    }
     reason.textContent = why === 'miss' ? 'One miss ends the song with Sudden death.' : 'Your health ran out.';
     failed.hidden = false;
     failedAt = performance.now();
@@ -77,6 +83,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     session.playOn();
   };
   const pause = (): void => {
+    if (together) return together.toggleMenu();
     if (!ready || paused || !failed.hidden) return;
     paused = true;
     session.pause();
@@ -124,11 +131,13 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     clearInterval(timer);
     waiting.hidden = true;
     ready = true;
-    await session.start(take);
+    await session.start(take, party?.startsAt());
   };
 
   const finish = (result: PlayResult, record: RunRecord): void => {
-    go(resultsScreen(song, result, { ...run, record, failed: playedOn }));
+    const played = { ...run, record, failed: playedOn };
+    if (together) together.finish(result, played);
+    else go(resultsScreen(song, result, played));
   };
 
   const bar = h('i');
@@ -138,7 +147,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     h('div', { class: 'pause-body progress stack-16' }, h('p', null, `Getting the song ready at ${mode?.rate}x`), h('div', { class: 'progress-track' }, bar), button('Cancel', quit, { hint: 'Esc' })),
   );
 
-  const pauseButton = h('button', { type: 'button', class: 'pause-button', 'aria-label': 'Pause', onClick: () => pause() }, h('i'), h('i'));
+  const pauseButton = h('button', { type: 'button', class: 'pause-button', 'aria-label': together ? 'Menu' : 'Pause', onClick: () => pause() }, h('i'), h('i'));
   const el = h(
     'main',
     { class: 'play', 'data-score': settings.layout.score },
@@ -146,6 +155,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     h('div', { class: 'play-info' }, h('b', null, meta.title), h('span', null, `${DIFFICULTY_NAME[difficulty]}${watch ? ', replay' : autoplay ? ', playing itself' : ''}`), labels.length ? h('span', { class: 'play-mods' }, labels.join(', ')) : null),
     pauseButton,
     panel?.el,
+    together?.el,
     fps,
     waiting,
     overlay,
@@ -157,6 +167,11 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     if (!ready) {
       if (e.code === 'Escape') quit();
       return;
+    }
+    if (together) {
+      if (e.code !== 'Escape') return;
+      e.preventDefault();
+      return together.toggleMenu();
     }
     if (!failed.hidden) {
       // Whoever fails is still hitting keys.
@@ -184,7 +199,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       const inset = (side: string): number => parseFloat(css.getPropertyValue(`--safe-${side}`)) || 0;
       session = new GameSession({
         canvas, touchTarget: canvas, engine, buffer, beatmap, chart: practice ? sectionChart(chart, practice) : chart, section: practice, settings, trackId: meta.id, autoplay, replay: watch?.replay, mode,
-        reducedMotion: reducedMotion(), safeArea: { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') },
+        live: !!party, reducedMotion: reducedMotion(), safeArea: { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') },
         onEnd: (result, record) => (autoplay || watch ? quit() : finish(mode && !isPlain(mode) ? { ...result, mode } : result, record)),
         onPauseRequest: pause,
         onFail: fail,
@@ -203,7 +218,8 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       }, 500);
       window.addEventListener('keydown', onKey);
       document.documentElement.classList.add('playing');
-      if (!autoplay && !practice && !watch) void loadGhost(meta.id, difficulty, beatmap, mode).then((ghost) => session.setGhost(ghost));
+      together?.enter(session);
+      if (!autoplay && !practice && !watch && !party) void loadGhost(meta.id, difficulty, beatmap, mode).then((ghost) => session.setGhost(ghost));
       void begin();
     },
     leave() {
@@ -213,6 +229,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       window.removeEventListener('keydown', onKey);
       document.documentElement.classList.remove('playing');
       session.destroy();
+      together?.leave();
     },
   };
 }

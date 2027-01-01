@@ -6,6 +6,11 @@ export interface PlayOptions {
   atMs: number;
   /** Silence before `atMs`, in real time: song time starts at `atMs - leadInMs * rate`. */
   leadInMs?: number;
+  /**
+   * Instead of a lead-in: when `atMs` is heard, on the timeline of performance.now(). If that has passed, the song
+   * starts where it would be by now. Call settleClock() first.
+   */
+  heardAt?: number;
   /** Speed of the song: song time that passes in a second of real time. Default 1. */
   rate?: number;
   /** Slider value 0 to 1. Keeps the current music volume when omitted. */
@@ -20,6 +25,8 @@ export interface Preview {
 }
 
 const ANALYSIS_RATE = 22050;
+const HEADROOM_MS = 20;
+const SETTLE_LIMIT_MS = 1000;
 const RAMP_S = 0.01;
 const PREVIEW_FADE_S = 0.4;
 
@@ -150,11 +157,19 @@ export class AudioEngine {
     this.stop();
     this.stopPreview(150);
     if (options.volume !== undefined) this.setMusicVolume(options.volume);
-    const { atMs, rate = 1 } = options;
+    const { rate = 1 } = options;
+    let { atMs } = options;
     const take = 'buffer' in music ? music : { buffer: music, rate: 1, fromMs: 0 };
-    // A few ms of scheduling headroom, or the first block would be cut.
-    const leadS = Math.max(20, options.leadInMs ?? 0) / 1000;
     const now = ctx.currentTime;
+    // A few ms of scheduling headroom, or the first block would be cut.
+    let leadS = Math.max(HEADROOM_MS, options.leadInMs ?? 0) / 1000;
+    if (options.heardAt !== undefined) {
+      // Without a measurement the time on the way to the ear is left out, but the song starts about then.
+      leadS = this.clock.ready ? this.clock.heardAt(options.heardAt) / 1000 - now : (options.heardAt - performance.now()) / 1000;
+      const late = Math.max(0, HEADROOM_MS / 1000 - leadS);
+      atMs += late * 1000 * rate;
+      leadS += late;
+    }
     const when = now + leadS + Math.max(0, take.fromMs - atMs) / rate / 1000;
     /** Seconds into the copy. */
     const from = Math.max(0, atMs - take.fromMs) / take.rate / 1000;
@@ -206,6 +221,16 @@ export class AudioEngine {
   /** Context time (s) at which a sound must start to be heard at `songMs`. */
   contextTimeFor(songMs: number): number {
     return this.clock.audioAt(songMs) / 1000;
+  }
+
+  /** Resolves once it is known when a sound will be heard, or after a second. For starting at an exact moment. */
+  async settleClock(): Promise<void> {
+    const end = performance.now() + SETTLE_LIMIT_MS;
+    this.sampleClock();
+    while (!this.clock.warm && performance.now() < end) {
+      await new Promise((done) => setTimeout(done, 10));
+      this.sampleClock();
+    }
   }
 
   /** Feed the clock; call once per frame. Measures at most 10 times a second once warm. */

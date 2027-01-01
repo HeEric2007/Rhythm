@@ -6,10 +6,11 @@ import { json, readJson, Refusal } from './http.ts';
 
 /** No letters that look alike, because people read ids out loud. */
 const LETTERS = '23456789abcdefghjkmnpqrstuvwxyz';
-export const randomCode = (length: number): string => {
+export const randomCode = (length: number, letters = LETTERS): string => {
   let code = '';
   // Values past the last full round would make the first letters more likely.
-  while (code.length < length) for (const byte of crypto.getRandomValues(new Uint8Array(length))) if (byte < 248 && code.length < length) code += LETTERS[byte % 31];
+  const usable = 256 - (256 % letters.length);
+  while (code.length < length) for (const byte of crypto.getRandomValues(new Uint8Array(length))) if (byte < usable && code.length < length) code += letters[byte % letters.length];
   return code;
 };
 

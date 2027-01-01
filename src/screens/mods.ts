@@ -43,7 +43,7 @@ export function modsControl(buffer: AudioBuffer, onChange: () => void): { button
   };
 }
 
-function openMods(start: PlayMode, onChange: (mode: PlayMode) => void): void {
+export function openMods(start: PlayMode, onChange: (mode: PlayMode) => void): void {
   let mode = start;
   const warning = h('p', { class: 'notice', role: 'status' });
   const boxes = new Map<ModId, HTMLInputElement>();

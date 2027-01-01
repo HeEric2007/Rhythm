@@ -1,7 +1,21 @@
 import type { RunRecord } from '../game/session.ts';
 import type { Replay } from '../game/replay.ts';
 import type { Section } from '../game/practice.ts';
-import type { PlayMode } from '../types.ts';
+import type { PlayMode, PlayResult } from '../types.ts';
+import type { PartySession } from './party.ts';
+
+/** A song that others play at the same moment. It can't be paused, and it goes on without whoever fails. */
+export interface Together {
+  session: PartySession;
+  /** Number of the round in the party. */
+  no: number;
+  /** When the music starts, on the timeline of performance.now(). */
+  startsAt(): Promise<number>;
+  /** What counts for the party, as soon as it is final. */
+  report(result: PlayResult, out: boolean): void;
+  /** The stage is closed, whether the song was played to its end or not. */
+  end(): void;
+}
 
 /** How a song is started, handed from screen to screen. */
 export interface Run {
@@ -16,6 +30,7 @@ export interface Run {
   daily?: string;
   /** Ids of the tracks that follow this one. */
   queue?: string[];
+  party?: Together;
   /** What there is to keep of the run that has just ended. */
   record?: RunRecord;
   /** The player failed and kept playing: the run counts for nothing. */

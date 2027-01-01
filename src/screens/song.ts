@@ -30,6 +30,8 @@ export function lastDifficulty(): DifficultyId {
   return stored && DIFFICULTIES.includes(stored) ? stored : 'normal';
 }
 
+export const rememberDifficulty = (id: DifficultyId): void => localStorage.setItem(LAST, id);
+
 export function songScreen(song: Song, initial?: DifficultyId): Screen {
   const { meta, beatmap, buffer } = song;
   let picked: DifficultyId = initial ?? lastDifficulty();
@@ -66,7 +68,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
 
   function pick(id: DifficultyId): void {
     picked = id;
-    localStorage.setItem(LAST, id);
+    rememberDifficulty(id);
     map.show(chartOf(id));
     watch.show(id);
     board?.show(id);

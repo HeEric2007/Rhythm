@@ -24,6 +24,7 @@
     "online:deploy": "node scripts/online-deploy.ts",
     "online:admin": "node scripts/online-admin.ts",
     "test:online": "vitest run --config vitest.online.ts",
+    "test:party": "node e2e/party.ts",
     "site:build": "tsc --noEmit && vite build --mode pages --base=/Rhythm/ --outDir dist-site --emptyOutDir"
   },
   "devDependencies": {

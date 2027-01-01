@@ -25,6 +25,7 @@ import { portrait } from '../ui/portraits.ts';
 import { downloadLink, installScreen, PLATFORM_NAME } from './install.ts';
 import { dailyCard } from './daily.ts';
 import { libraryPanel } from './library.ts';
+import { openTogether } from './party.ts';
 import { playScreen } from './play.ts';
 import { profileScreen } from './profile.ts';
 import { rankingScreen } from './ranking.ts';
@@ -106,6 +107,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       'div',
       { class: 'row' },
       ...(ON_SITE ? [demo, useFile] : [useFile, demo]),
+      ONLINE ? button('Play together', () => openTogether()) : null,
       useChart,
       picker,
     ),

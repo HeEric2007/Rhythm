@@ -11,6 +11,8 @@ interface Started {
 /** An audio device whose clock is set by hand, in step with performance.now(). */
 let now = 0;
 let started: Started[] = [];
+/** How long a sound takes from the device to the ear. */
+let latency = 0;
 
 class FakeContext {
   state = 'running';
@@ -20,7 +22,7 @@ class FakeContext {
     return now / 1000;
   }
   getOutputTimestamp(): { performanceTime: number; contextTime: number } {
-    return { performanceTime: now, contextTime: now / 1000 };
+    return { performanceTime: now, contextTime: (now - latency) / 1000 };
   }
   addEventListener(): void {}
   createGain(): unknown {
@@ -55,6 +57,7 @@ describe('AudioEngine at any speed', () => {
   beforeEach(() => {
     now = 5000;
     started = [];
+    latency = 0;
     vi.stubGlobal('AudioContext', FakeContext);
     vi.spyOn(performance, 'now').mockImplementation(() => now);
   });
@@ -96,6 +99,36 @@ describe('AudioEngine at any speed', () => {
     pass(engine, 1700);
     expect(engine.positionMs()).toBeCloseTo(0, 6);
   });
+
+  for (const [late, rate] of [[0, 1], [80, 1], [200, 1.5]]) {
+    it(`is heard at the agreed moment on a device that is ${late} ms late, at ${rate}x`, () => {
+      latency = late;
+      const engine = new AudioEngine();
+      void engine.context;
+      pass(engine, 300);
+      const at = now + 1000;
+      engine.play(song, { atMs: 0, heardAt: at, rate });
+      expect(started[0].offset).toBe(0);
+      expect(started[0].when * 1000 + late).toBeCloseTo(at, 6);
+      pass(engine, 3000);
+      expect(engine.positionMs()).toBeCloseTo(2000 * rate, 3);
+    });
+
+    it(`joins a song that began 5 seconds ago, ${late} ms late, at ${rate}x`, () => {
+      latency = late;
+      const engine = new AudioEngine();
+      void engine.context;
+      pass(engine, 300);
+      const at = now - 5000;
+      engine.play(song, { atMs: 0, heardAt: at, rate });
+      const [s] = started;
+      const heard = (perf: number): number => (s.offset + ((perf - late) / 1000 - s.when) * s.rate) * 1000;
+      expect(s.when).toBeCloseTo(now / 1000 + 0.02, 6);
+      pass(engine, 1000);
+      expect(heard(now)).toBeCloseTo(6000 * rate, 3);
+      expect(engine.positionMs()).toBeCloseTo(6000 * rate, 3);
+    });
+  }
 
   it('pauses and goes on at the same speed', () => {
     const engine = new AudioEngine();

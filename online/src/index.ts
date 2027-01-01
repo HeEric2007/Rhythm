@@ -2,6 +2,7 @@
 import { readBoard, readRanking, submitRun } from './boards.ts';
 import type { Env } from './env.ts';
 import { json, OPEN_HEADERS, Refusal, refusal } from './http.ts';
+import { createParty, joinParty } from './party.ts';
 import { createPlayer, signedIn } from './players.ts';
 import { changeProfile, deletePlayer, putPicture, readCards, readPicture, readProfile, reportPlayer } from './profiles.ts';
 
@@ -25,6 +26,8 @@ const ROUTES: [method: string, path: RegExp, handler: Handler, limit?: 'SIGNUPS'
   ['POST', /^\/scores$/, submitRun],
   ['GET', /^\/boards$/, readBoard],
   ['GET', /^\/ranking$/, readRanking],
+  ['POST', /^\/parties$/, createParty],
+  ['GET', /^\/parties\/([^/]{1,40})$/, joinParty],
 ];
 
 async function answer(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

@@ -9,12 +9,15 @@ import './styles/gameplay.css';
 import './styles/look.css';
 import './styles/profile.css';
 import './styles/online.css';
+import './styles/party.css';
 import { go, mountNav, setMotionOverride } from './app/nav.ts';
 import { ON_SITE } from './app/platform.ts';
+import { ONLINE } from './online/api.ts';
 import { sendWaiting } from './online/boards.ts';
 import { publishProfile } from './online/profile.ts';
 import { homeScreen } from './screens/home.ts';
 import { installScreen } from './screens/install.ts';
+import { invitedTo, openTogether } from './screens/party.ts';
 import { getSettings, onSettings } from './store/settings.ts';
 import { parseVideoId } from './store/youtube.ts';
 import { paintColors } from './ui/theme.ts';
@@ -34,8 +37,15 @@ function guide(): boolean {
   return true;
 }
 if (ON_SITE) window.addEventListener('hashchange', guide);
+/** Invites look like /#party=<code>. */
+function invited(): void {
+  const code = ONLINE && invitedTo(location.hash);
+  if (code) openTogether('', code);
+}
+window.addEventListener('hashchange', invited);
 
 if (!guide()) go(homeScreen(id ? { source: { kind: 'youtube', id } } : undefined));
+invited();
 // What could not be sent the last time.
 setTimeout(() => {
   void sendWaiting();
