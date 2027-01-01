@@ -20,7 +20,12 @@ export function go(next: Screen): void {
   };
   // The first paint has nothing to fade from.
   if (!current || !document.startViewTransition || reducedMotion()) swap();
-  else document.startViewTransition(swap).finished.catch(() => {});
+  else {
+    const fade = document.startViewTransition(swap);
+    // Both reject when the next change comes before the fade has begun. The swap itself still happens.
+    fade.ready.catch(() => {});
+    fade.finished.catch(() => {});
+  }
 }
 
 const osReduced = matchMedia('(prefers-reduced-motion: reduce)');
