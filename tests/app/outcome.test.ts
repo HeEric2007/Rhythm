@@ -35,6 +35,19 @@ describe('what a run counts for', () => {
     expect(JSON.stringify([...saved])).toBe(books);
   });
 
+  it('only a new best leaves a line to race against, and each chart has its own', async () => {
+    const { settle } = await import('../../src/app/outcome.ts');
+    const { loadGhost } = await import('../../src/store/ghosts.ts');
+    const line = (step: number) => Uint32Array.from({ length: units + 1 }, (_, i) => i * step);
+    const ghost = async (id: string) => (await loadGhost(id, 'normal', beatmap))?.[1];
+    settle(songOf('a'), whole('a', { score: 500 }), { record: { scores: line(5) } });
+    settle(songOf('a'), whole('a', { score: 400 }), { record: { scores: line(4) } });
+    settle(songOf('a'), whole('a', { score: 900 }), { record: { scores: line(9) }, failed: true });
+    settle(songOf('a#1a2b3c4d'), whole('a#1a2b3c4d', { score: 300 }), { record: { scores: line(3) }, queue: ['b'] });
+    expect(await ghost('a')).toBe(5);
+    expect(await ghost('a#1a2b3c4d')).toBe(3);
+  });
+
   const nothing: [string, Run][] = [
     ['practised', { practice: { fromMs: 0, toMs: 9000 } }],
     ['only watched', { autoplay: true }],

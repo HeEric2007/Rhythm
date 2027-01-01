@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   showFps: false,
   health: false,
   fever: true,
+  ghost: true,
 });
 
 /** Players set a speed, where 1 is the default; the game works with the time a note is visible. */
@@ -52,6 +53,7 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,
     health: typeof r.health === 'boolean' ? r.health : base.health,
     fever: typeof r.fever === 'boolean' ? r.fever : base.fever,
+    ghost: typeof r.ghost === 'boolean' ? r.ghost : base.ghost,
   };
 }
 

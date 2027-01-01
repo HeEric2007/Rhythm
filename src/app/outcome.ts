@@ -1,5 +1,6 @@
 import { ChartData } from '../game/chart-data.ts';
 import { chartFor } from '../game/mode.ts';
+import { saveGhost } from '../store/ghosts.ts';
 import { recordDaily, type DailyOutcome } from '../store/daily.ts';
 import { recordRun, type Played, type Progress } from '../store/progress.ts';
 import { bestFor, recordResult } from '../store/scores.ts';
@@ -44,5 +45,7 @@ function record(song: Song, result: PlayResult, run: Run): Outcome {
   const played = playedBy(song, result, run);
   const daily = played && run.daily ? recordDaily(run.daily, result) : null;
   const progress = played && recordRun({ ...played, daily: daily?.completed });
-  return { ...recordResult(result), progress, daily };
+  const score = recordResult(result);
+  if (run.record && score.isBest) void saveGhost(result.trackId, result.difficulty, song.beatmap, run.record.scores);
+  return { ...score, progress, daily };
 }

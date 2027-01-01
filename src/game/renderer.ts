@@ -3,7 +3,7 @@ import { GlyphAtlas, Glyph } from './atlas.ts';
 import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
 import { HIT_WINDOW, RANKS, WINDOWS } from './judge.ts';
-import { drawFeverEdges, drawHealth } from './hud.ts';
+import { drawFeverEdges, drawGap, drawHealth } from './hud.ts';
 import { layoutStage, NO_INSETS } from './layout.ts';
 import { PaceGuard } from './pace.ts';
 import type { Insets, StageLayout, View } from './layout.ts';
@@ -63,6 +63,9 @@ export class StageRenderer {
   approachMs = 600;
   hud = true;
   reducedMotion = false;
+  /** Points ahead of the best run, or behind it. */
+  racing = false;
+  gap = 0;
   /** 0 to 1: how much a long combo lights up the stage. */
   fever = 0;
   /** 0 to 1; below 0 = there is no health bar. */
@@ -291,6 +294,7 @@ export class StageRenderer {
     if (this.hud) {
       this.drawErrorBar(now);
       this.drawScore(now);
+      if (this.racing && !counting) drawGap(this, this.layout, this.gap);
       if (this.health >= 0) {
         this.shownHealth += (this.health - this.shownHealth) * (this.reducedMotion ? 1 : Math.min(1, Math.max(0, now - this.lastNow) / 90));
         drawHealth(this, this.layout, Math.round(this.shownHealth * 1000), Math.round(pulse * 1000));

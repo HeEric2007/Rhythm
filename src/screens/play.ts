@@ -4,8 +4,9 @@ import { engine, type Song } from '../app/song.ts';
 import { chartFor, isPlain, modeLabels } from '../game/mode.ts';
 import { makeTake, type Making } from '../audio/speed.ts';
 import { sectionChart } from '../game/practice.ts';
-import { GameSession } from '../game/session.ts';
+import { GameSession, type RunRecord } from '../game/session.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
+import { loadGhost } from '../store/ghosts.ts';
 import type { DifficultyId, PlayResult } from '../types.ts';
 import { button } from '../ui/controls.ts';
 import { loadArt } from '../ui/cover.ts';
@@ -125,8 +126,8 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     await session.start(take);
   };
 
-  const finish = (result: PlayResult): void => {
-    go(resultsScreen(song, result, playedOn ? { ...run, failed: true } : run));
+  const finish = (result: PlayResult, record: RunRecord): void => {
+    go(resultsScreen(song, result, { ...run, record, failed: playedOn }));
   };
 
   const bar = h('i');
@@ -183,7 +184,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       session = new GameSession({
         canvas, touchTarget: canvas, engine, buffer, beatmap, chart: practice ? sectionChart(chart, practice) : chart, section: practice, settings, trackId: meta.id, autoplay, mode,
         reducedMotion: reducedMotion(), safeArea: { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') },
-        onEnd: (result) => (autoplay ? quit() : finish(mode && !isPlain(mode) ? { ...result, mode } : result)),
+        onEnd: (result, record) => (autoplay ? quit() : finish(mode && !isPlain(mode) ? { ...result, mode } : result, record)),
         onPauseRequest: pause,
         onFail: fail,
         onPass: (result) => panel?.passed(result),
@@ -200,6 +201,7 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
       }, 500);
       window.addEventListener('keydown', onKey);
       document.documentElement.classList.add('playing');
+      if (!autoplay && !practice) void loadGhost(meta.id, difficulty, beatmap, mode).then((ghost) => session.setGhost(ghost));
       void begin();
     },
     leave() {

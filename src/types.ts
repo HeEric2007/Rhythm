@@ -138,6 +138,8 @@ export interface Settings {
   health: boolean;
   /** A long combo lights up the stage. */
   fever: boolean;
+  /** Show the distance to the best run while playing. */
+  ghost: boolean;
 }
 
 /** Messages on GET /api/tracks/:id/events (server-sent events, JSON data). */

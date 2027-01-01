@@ -39,6 +39,7 @@ const LOOKAHEAD_MS = 120;
 /** Losing a shorter combo is not worth a sound. */
 const BREAK_SOUND_COMBO = 10;
 const METER = 240;
+const GAP_EVERY_MS = 300;
 
 export interface GameSessionOptions {
   canvas: HTMLCanvasElement;
@@ -66,13 +67,19 @@ export interface GameSessionOptions {
   art?: ArtSource | null;
   /** False hides score, combo and timing bar. Default true. */
   hud?: boolean;
-  onEnd(result: PlayResult): void;
+  onEnd(result: PlayResult, record: RunRecord): void;
   /** Practice: the section has been played once more, and starts over. */
   onPass?(result: PlayResult): void;
   /** The run is lost: the session has stopped and waits for restart() or playOn(). */
   onFail?(reason: 'miss' | 'health'): void;
   /** The session has paused itself (hidden tab, lost focus, audio interrupted). */
   onPauseRequest(): void;
+}
+
+/** What is left of a run besides its result. */
+export interface RunRecord {
+  /** The score after each judgement; the first entry is 0. */
+  scores: Uint32Array<ArrayBuffer>;
 }
 
 export interface SessionStats {
@@ -122,6 +129,10 @@ export class GameSession implements JudgeSink {
   private rewindUntil = 0;
   private soundNext = 0;
   private readonly fever = new Fever();
+  private readonly scores: Uint32Array<ArrayBuffer>;
+  /** The same of the best run, to race against. */
+  private ghost: Uint32Array | null = null;
+  private gapAt = 0;
   private endAt = 0;
   private fading = false;
   /** One miss ends the run. */
@@ -145,6 +156,7 @@ export class GameSession implements JudgeSink {
     this.mode = options.mode ?? PLAIN;
     this.rate = this.mode.rate;
     this.data = new ChartData(chart);
+    this.scores = new Uint32Array(this.data.units + 1);
     this.judge = new Judge(this.data, this, this.rate);
     this.autoplay = options.autoplay ? new Autoplay(this.data, this.judge, this.rate) : null;
     this.renderer = new StageRenderer(
@@ -278,6 +290,11 @@ export class GameSession implements JudgeSink {
     else this.startOver = true;
   }
 
+  /** The scores of the best run; they may arrive when the song is already running. */
+  setGhost(scores: Uint32Array | null): void {
+    this.ghost = scores?.length === this.scores.length ? scores : null;
+  }
+
   updateSettings(patch: Partial<Settings>): void {
     if (this.phase === 'destroyed') return;
     this.settings = { ...this.settings, ...patch };
@@ -329,6 +346,7 @@ export class GameSession implements JudgeSink {
   // ----------------------------------------------------------- judge events
 
   onJudge(judgement: Judgement, lane: number, error: number, tail: boolean): void {
+    this.scores[this.judge.judged] = this.judge.score;
     if (judgement === 4 && this.fragile) this.lost = true;
     if (this.health) {
       this.health.judged(judgement);
@@ -409,6 +427,12 @@ export class GameSession implements JudgeSink {
     r.accuracy = this.judge.accuracy;
     r.combo = this.judge.combo;
     r.fever = this.fever.level * (r.reducedMotion ? 0.5 : 1);
+    r.racing = this.ghost !== null && this.settings.ghost;
+    // Slow enough to be read.
+    if (r.racing && (now - this.gapAt > GAP_EVERY_MS || now < this.gapAt)) {
+      this.gapAt = now;
+      r.gap = this.judge.score - this.ghost![this.judge.judged];
+    }
     r.health = this.health ? this.health.value : -1;
     const start = this.options.section?.fromMs ?? 0;
     r.songProgress = Math.min(1, Math.max(0, (song - start) / (this.endAt - start)));
@@ -512,7 +536,7 @@ export class GameSession implements JudgeSink {
     this.phase = 'ended';
     this.stoppedAt = performance.now();
     if (this.input) this.input.enabled = false;
-    this.options.onEnd(this.result());
+    this.options.onEnd(this.result(), { scores: this.scores });
   }
 
   private findEnd(): number {
