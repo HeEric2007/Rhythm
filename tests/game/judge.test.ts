@@ -35,15 +35,15 @@ function denseChart(count: number): [number, number, number][] {
 describe('windows', () => {
   it('are symmetric and inclusive', () => {
     for (const sign of [1, -1]) {
-      expect([0, 27, 27.1, 54, 54.1, 92, 92.1, 130, 130.1].map((e) => judgementFor(sign * e))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4]);
+      expect([0, 38, 38.1, 68, 68.1, 105, 105.1, 140, 140.1].map((e) => judgementFor(sign * e))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4]);
     }
   });
 
   it('ignores presses that are too early, without a penalty', () => {
     const s = setup([[1000, 0]]);
-    expect(s.judge.press(0, 869)).toBe(false);
+    expect(s.judge.press(0, 859)).toBe(false);
     expect(s.events).toEqual([]);
-    expect(s.judge.press(0, 870)).toBe(true);
+    expect(s.judge.press(0, 860)).toBe(true);
     expect(s.kinds()).toEqual([3]);
   });
 
@@ -53,11 +53,11 @@ describe('windows', () => {
     expect(s.judge.judged).toBe(0);
   });
 
-  it('misses a note that is more than 130 ms overdue', () => {
+  it('misses a note that is more than 140 ms overdue', () => {
     const s = setup([[1000, 0]]);
-    s.judge.advance(1146);
+    s.judge.advance(1156);
     expect(s.events).toEqual([]);
-    s.judge.advance(1147);
+    s.judge.advance(1157);
     expect(s.kinds()).toEqual([4]);
     expect(s.data.state[0]).toBe(NoteState.Missed);
     expect(s.result().errors).toEqual([]);
@@ -65,15 +65,15 @@ describe('windows', () => {
 
   it('accepts an event that is older than the last frame', () => {
     const s = setup([[1000, 0]]);
-    s.judge.advance(1140);
-    s.judge.press(0, 1129);
+    s.judge.advance(1150);
+    s.judge.press(0, 1139);
     expect(s.kinds()).toEqual([3]);
   });
 
   it('judges the earliest unjudged note of the lane', () => {
     const s = setup([[1000, 1], [1100, 1]]);
-    s.judge.press(1, 1090);
-    expect(s.events[0]).toMatchObject({ j: 2, error: 90 });
+    s.judge.press(1, 1060);
+    expect(s.events[0]).toMatchObject({ j: 1, error: 60 });
     s.judge.press(1, 1095);
     expect(s.events[1]).toMatchObject({ j: 0, error: -5 });
   });
@@ -86,7 +86,7 @@ describe('windows', () => {
 
   it('does not spend a perfect press on a note that was skipped just before', () => {
     for (const gap of [117, 140, 157]) {
-      for (const error of [-24, 0, 24]) {
+      for (const error of [-37, 0, 37]) {
         const s = setup([[1000, 1], [1000 + gap, 1]]);
         s.judge.press(1, 1000 + gap + error);
         expect(s.kinds()).toEqual([4, 0]);
@@ -98,7 +98,7 @@ describe('windows', () => {
 describe('holds', () => {
   it('scores head and tail when held to the end', () => {
     const s = setup([[1000, 0, 500]]);
-    s.judge.press(0, 1030);
+    s.judge.press(0, 1050);
     expect(s.data.state[0]).toBe(NoteState.Holding);
     s.judge.advance(1515);
     expect(s.kinds()).toEqual([1]);
@@ -109,17 +109,17 @@ describe('holds', () => {
     expect(s.judge.maxCombo).toBe(2);
   });
 
-  it('forgives a release up to 120 ms early', () => {
+  it('forgives a release up to 135 ms early', () => {
     const s = setup([[1000, 0, 500]]);
     s.judge.press(0, 1000);
-    s.judge.release(0, 1380);
+    s.judge.release(0, 1365);
     expect(s.kinds()).toEqual([0, 0]);
   });
 
   it('breaks the combo when released earlier, and cannot be caught again', () => {
     const s = setup([[1000, 0, 500]]);
     s.judge.press(0, 1000);
-    s.judge.release(0, 1379);
+    s.judge.release(0, 1364);
     expect(s.kinds()).toEqual([0, 4]);
     expect(s.breaks).toEqual([1]);
     expect(s.data.state[0]).toBe(NoteState.Dropped);
@@ -190,15 +190,15 @@ describe('score', () => {
   it('is 850,000 by accuracy and 150,000 by combo', () => {
     const s = setup([[0, 0], [500, 0], [1000, 0], [1500, 0]]);
     s.judge.press(0, 0); // perfect
-    s.judge.press(0, 530); // great
+    s.judge.press(0, 550); // great
     s.judge.advance(1300); // miss
-    s.judge.press(0, 1560); // good
+    s.judge.press(0, 1590); // good
     const r = s.result();
     expect(r.accuracy).toBeCloseTo((1 + 0.9 + 0 + 0.6) / 4, 12);
     expect(r.maxCombo).toBe(2);
     expect(r.score).toBe(Math.round((850_000 * 2.5) / 4 + (150_000 * 2) / 4));
     expect(r.counts).toEqual([1, 1, 1, 0, 1]);
-    expect(r.errors).toEqual([0, 30, 60]);
+    expect(r.errors).toEqual([0, 50, 90]);
     expect(r.fullCombo).toBe(false);
   });
 
@@ -206,13 +206,13 @@ describe('score', () => {
     const s = setup(denseChart(200));
     let last = 0;
     for (let i = 0; i < s.data.count; i++) {
-      if (i % 11 !== 5) s.judge.press(s.data.lanes[i], s.data.times[i] + ((i * 37) % 260) - 130);
+      if (i % 11 !== 5) s.judge.press(s.data.lanes[i], s.data.times[i] + ((i * 37) % 280) - 140);
       expect(s.judge.score).toBeGreaterThanOrEqual(last);
       last = s.judge.score;
     }
     const ok = setup([[0, 0], [500, 0]]);
-    ok.judge.press(0, 100);
-    ok.judge.press(0, 400);
+    ok.judge.press(0, 120);
+    ok.judge.press(0, 380);
     expect(ok.judge.combo).toBe(2);
   });
 

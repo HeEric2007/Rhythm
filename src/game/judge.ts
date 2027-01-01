@@ -3,10 +3,10 @@ import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
 
 /** Half-widths in ms: perfect, great, good, ok. Later than ok is a miss. */
-export const WINDOWS = [27, 54, 92, 130] as const;
+export const WINDOWS = [38, 68, 105, 140] as const;
 export const HIT_WINDOW = WINDOWS[3];
 /** A hold may be let go this much before its end. */
-export const RELEASE_WINDOW = 120;
+export const RELEASE_WINDOW = 135;
 /** Accuracy weights in tenths, so that sums stay exact. */
 const WEIGHTS = [10, 9, 6, 3, 0] as const;
 /**
@@ -207,7 +207,7 @@ export class Judge {
     const time = times[laneNotes[at]];
     if (at + 1 >= laneStart[lane + 1]) return time + HIT_WINDOW;
     const gap = times[laneNotes[at + 1]] - time;
-    return time + Math.min(HIT_WINDOW, Math.max(WINDOWS[2], gap - WINDOWS[0]));
+    return time + Math.min(HIT_WINDOW, Math.max(WINDOWS[1], gap - WINDOWS[0]));
   }
 
   private endHold(lane: number, judgement: Judgement): void {

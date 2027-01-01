@@ -34,7 +34,7 @@ top right shows the rank your score has reached so far.
 
 | Hit | Perfect | Great | Good | OK |
 | --- | --- | --- | --- | --- |
-| Within | 27 ms | 54 ms | 92 ms | 130 ms |
+| Within | 38 ms | 68 ms | 105 ms | 140 ms |
 
 **If hits feel off**, especially with Bluetooth headphones, open Settings, then "Measure it for me",
 and tap along to 20 clicks.
