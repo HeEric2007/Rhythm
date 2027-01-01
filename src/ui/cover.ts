@@ -1,4 +1,5 @@
 import type { ArtSource } from '../game/scenery.ts';
+import { baseId } from '../store/track-id.ts';
 import type { TrackMeta } from '../types.ts';
 
 const W = 960;
@@ -11,8 +12,8 @@ export function drawCover(id: string, energy: readonly number[]): HTMLCanvasElem
   canvas.height = H;
   const g = canvas.getContext('2d')!;
   let hash = 0;
-  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const hue = id === 'demo' ? 0 : hash % 360;
+  for (const ch of baseId(id)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = baseId(id) === 'demo' ? 0 : hash % 360;
   const sky = g.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, `hsl(${228 + hue} 72% 17%)`);
   sky.addColorStop(0.55, `hsl(${258 + hue} 52% 38%)`);

@@ -3,6 +3,7 @@ import { BEATMAP_VERSION } from '../analysis/index.ts';
 import { AudioEngine } from '../audio/engine.ts';
 import { loadFile, loadYouTube } from '../audio/source.ts';
 import { getTrack, saveTrack, touchTrack } from '../store/library.ts';
+import { baseId, isShared } from '../store/track-id.ts';
 import type { Beatmap, TrackMeta } from '../types.ts';
 
 export const engine = new AudioEngine();
@@ -11,6 +12,8 @@ export interface Song {
   meta: TrackMeta;
   buffer: AudioBuffer;
   beatmap: Beatmap;
+  /** Something to know before playing. */
+  notice?: string;
 }
 
 export type Source = { kind: 'youtube'; id: string } | { kind: 'file'; file: File } | { kind: 'saved'; id: string } | { kind: 'demo' };
@@ -44,19 +47,23 @@ export async function loadSong(source: Source, onProgress: LoadProgress, signal:
         ));
   signal.throwIfAborted();
 
-  let buffer: AudioBuffer;
-  try {
-    buffer = await engine.decode(blob);
-  } catch {
-    throw new Error("This browser can't read that audio file. Try an MP3, M4A or WAV.");
-  }
+  // The demo song is never saved, so a chart for it comes without audio.
+  const buffer = baseId(meta.id) === 'demo' ? (await loadDemo(onProgress, signal)).buffer : await decode(blob);
   signal.throwIfAborted();
-  if (saved && saved.beatmap.version === BEATMAP_VERSION) return { meta, buffer, beatmap: saved.beatmap };
+  if (saved && (saved.beatmap.version === BEATMAP_VERSION || isShared(meta.id))) return { meta, buffer, beatmap: saved.beatmap };
 
   const beatmap = await analyseBuffer(buffer, onProgress, signal);
   meta = { ...meta, durationMs: buffer.duration * 1000 };
   void saveTrack({ meta, blob, beatmap });
   return { meta, buffer, beatmap };
+}
+
+export async function decode(blob: Blob): Promise<AudioBuffer> {
+  try {
+    return await engine.decode(blob);
+  } catch {
+    throw new Error("This browser can't read that audio file. Try an MP3, M4A or WAV.");
+  }
 }
 
 async function analyseBuffer(buffer: AudioBuffer, onProgress: LoadProgress, signal: AbortSignal): Promise<Beatmap> {

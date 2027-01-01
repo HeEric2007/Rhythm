@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { chromium, type Page } from 'playwright-core';
 
 const PORT = Number(process.env.E2E_PORT ?? 4391);
@@ -151,6 +152,23 @@ async function wholeSong(): Promise<void> {
   await step('the song is saved on the device', async () => {
     await page.goto(BASE);
     await page.locator('.track', { hasText: 'Test Song' }).waitFor();
+  });
+  await step('a shared chart becomes a song of its own', async () => {
+    await page.locator('.track', { hasText: 'Test Song' }).click();
+    await page.getByRole('button', { name: 'Change the chart' }).click();
+    await page.getByRole('slider', { name: 'Notes', exact: true }).fill('-1');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Share chart' }).click();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save chart file' }).click()]);
+    assert.equal(download.suggestedFilename(), 'Test Song.rhythm');
+    const file = { name: 'Test Song.rhythm', mimeType: 'application/octet-stream', buffer: await readFile(await download.path()) };
+    await page.goto(BASE);
+    await page.locator('input[type=file]').setInputFiles(file);
+    await page.getByText('Shared chart, with scores of its own.').waitFor();
+    await page.getByText('Fewer notes').waitFor();
+    assert.equal(await page.getByText('Not played').count(), 4);
+    await page.goto(BASE);
+    await page.locator('.track').nth(1).waitFor();
   });
 }
 

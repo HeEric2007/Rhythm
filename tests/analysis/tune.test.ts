@@ -6,6 +6,7 @@ import { JACK_MS } from '../../src/analysis/lanes.ts';
 import { RHYTHM } from '../../src/analysis/rhythm.ts';
 import { tuneChart } from '../../src/analysis/tune.ts';
 import { chartFor, PLAIN } from '../../src/game/mode.ts';
+import { makeChartFile, readChartFile } from '../../src/store/chart-file.ts';
 import { DIFFICULTIES, type Beatmap, type Chart, type ChartTune, type Note } from '../../src/types.ts';
 import { SR, track } from './synth.ts';
 
@@ -170,4 +171,12 @@ describe('changing a chart', () => {
     for (const d of DIFFICULTIES) tuneChart(long, d, { notes: 2, holds: 2, chords: 2 });
     expect((performance.now() - start) / 4).toBeLessThan(50);
   });
+});
+
+test('every chart passes the checks for charts from other people', async () => {
+  for (const [name, beatmap] of Object.entries(songs)) {
+    const meta = { id: 'file:0123456789abcdef', title: name, artist: '', durationMs: beatmap.durationMs, art: null };
+    const back = await readChartFile(await makeChartFile({ meta, beatmap, tune: null }));
+    expect(back.beatmap.charts, name).toEqual(beatmap.charts);
+  }
 });

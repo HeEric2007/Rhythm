@@ -5,6 +5,7 @@ import { DIFFICULTIES, MODS } from '../types.ts';
 import type { DifficultyId, Grade, ModId, PlayResult } from '../types.ts';
 import { allResults } from './scores.ts';
 import { readJson, writeJson } from './storage.ts';
+import { baseId } from './track-id.ts';
 
 const KEY = 'rhythm.progress';
 const MAX_HISTORY = 60;
@@ -65,6 +66,7 @@ export function addRun(p: Progress, { result, notes, stars, ms, daily = false }:
   const { accuracy, maxCombo, grade, playedAt, trackId, difficulty, mode } = result;
   const fair = countsAsBest(mode);
   const cleared = isCleared(result);
+  const song = baseId(trackId);
   return {
     xp: p.xp + xpFor({ accuracy, notes, stars }),
     plays: p.plays + 1,
@@ -77,7 +79,7 @@ export function addRun(p: Progress, { result, notes, stars, ms, daily = false }:
     mods: cleared && mode ? MODS.filter((id) => p.mods.includes(id) || mode.mods.includes(id)) : p.mods,
     fastest: cleared && mode ? Math.max(p.fastest, mode.rate) : p.fastest,
     dailies: p.dailies + (daily ? 1 : 0),
-    songs: p.songs.includes(trackId) || p.songs.length >= MAX_SONGS ? p.songs : [...p.songs, trackId],
+    songs: p.songs.includes(song) || p.songs.length >= MAX_SONGS ? p.songs : [...p.songs, song],
     history: fair ? [...p.history, { at: playedAt, accuracy: Math.round(accuracy * 1e4) / 1e4 }].slice(-MAX_HISTORY) : p.history,
   };
 }

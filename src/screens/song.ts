@@ -86,7 +86,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
         'section',
         { class: 'song-about stack-24' },
         cover,
-        h('div', { class: 'stack-8' }, h('h1', null, meta.title), h('p', { class: 'muted' }, meta.artist), keepControls(meta)),
+        h('div', { class: 'stack-8' }, h('h1', null, meta.title), h('p', { class: 'muted' }, meta.artist), keepControls(song)),
         h(
           'dl',
           { class: 'facts num' },

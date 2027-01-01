@@ -35,6 +35,13 @@ describe('progress', () => {
     expect(first.getProgress()).toEqual(start);
   });
 
+  it('counts a song once, whoever made the chart', async () => {
+    const { recordRun } = await load();
+    recordRun(played());
+    const { after } = recordRun(played({ trackId: `${result().trackId}#1a2b3c4d` }));
+    expect(after).toMatchObject({ plays: 2, songs: [result().trackId] });
+  });
+
   it('stays small', async () => {
     const { recordRun, getProgress } = await load();
     for (let i = 1; i <= 300; i++) recordRun(played({ playedAt: 1.8e12 + i, trackId: `file:${i}` }));

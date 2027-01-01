@@ -5,11 +5,13 @@ import type { Song } from '../app/song.ts';
 import { GRADES, RANKS } from '../game/judge.ts';
 import { countsAsBest, modeLabels } from '../game/mode.ts';
 import { getSettings, updateSettings } from '../store/settings.ts';
+import { isShared } from '../store/track-id.ts';
 import type { PlayResult } from '../types.ts';
 import { button } from '../ui/controls.ts';
 import { h, number, percent } from '../ui/dom.ts';
 import { earnedStrip } from './earned.ts';
 import { playScreen } from './play.ts';
+import { openShareScore } from './share.ts';
 import { DIFFICULTY_NAME, songScreen } from './song.ts';
 import { upNext } from './upnext.ts';
 
@@ -45,7 +47,7 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
   const el = h(
     'main',
     { class: 'results' },
-    h('header', { class: 'results-head' }, h('b', null, song.meta.title), h('span', { class: 'muted' }, [run.daily ? 'Daily challenge' : null, DIFFICULTY_NAME[result.difficulty], ...(result.mode ? modeLabels(result.mode) : [])].filter(Boolean).join(', '))),
+    h('header', { class: 'results-head' }, h('b', null, song.meta.title), h('span', { class: 'muted' }, [run.daily ? 'Daily challenge' : null, isShared(song.meta.id) ? 'Shared chart' : null, DIFFICULTY_NAME[result.difficulty], ...(result.mode ? modeLabels(result.mode) : [])].filter(Boolean).join(', '))),
     h(
       'section',
       { class: 'results-hero' },
@@ -79,7 +81,7 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
       ),
       timing(result),
     ),
-    h('div', { class: 'row results-actions' }, button('Play again', again, queue ? {} : { kind: 'note', hint: 'Enter' }), button('Back to song', back, { hint: 'Esc' })),
+    h('div', { class: 'row results-actions' }, button('Play again', again, queue ? {} : { kind: 'note', hint: 'Enter' }), button('Back to song', back, { hint: 'Esc' }), button('Share', () => openShareScore(song, result, run), { kind: 'quiet' })),
   );
 
   const onKey = (e: KeyboardEvent): void => {

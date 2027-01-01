@@ -5,6 +5,7 @@ import type { Song, Source } from '../app/song.ts';
 import { listTracks, removeTrack, type LibraryEntry } from '../store/library.ts';
 import { favorites, forgetSong, getOrder, keptSongs, playlist, playlists, setOrder, toggleFavorite, type SongOrder, type SongRef } from '../store/playlists.ts';
 import { bestFor } from '../store/scores.ts';
+import { isShared } from '../store/track-id.ts';
 import { matches, shuffled, sortSongs } from '../store/songlist.ts';
 import { tunedMode } from '../store/tunes.ts';
 import { DIFFICULTIES, type PlayResult } from '../types.ts';
@@ -72,11 +73,12 @@ export function libraryPanel(load: (source: Source, next?: (song: Song) => Scree
   function row({ song, entry }: Row): HTMLElement {
     const { id } = song;
     if (!entry) {
-      const again = id.startsWith('yt:') && !ON_SITE;
+      const again = id.startsWith('yt:') && !ON_SITE && !isShared(id);
+      const how = isShared(id) ? 'Open its chart file again to play it.' : 'Add the file again to play it.';
       return h(
         'li',
         null,
-        h('div', { class: 'track track-gone' }, h('i', { class: 'track-blank' }), h('span', { class: 'track-name' }, h('b', null, song.title), h('span', null, again ? 'No longer saved' : 'No longer saved. Add the file again to play it.'))),
+        h('div', { class: 'track track-gone' }, h('i', { class: 'track-blank' }), h('span', { class: 'track-name' }, h('b', null, song.title), h('span', null, again ? 'No longer saved' : `No longer saved. ${how}`))),
         again ? button('Get it again', () => load({ kind: 'youtube', id: id.slice(3) }), { kind: 'quiet' }) : null,
       );
     }
@@ -91,7 +93,7 @@ export function libraryPanel(load: (source: Source, next?: (song: Song) => Scree
         'button',
         { type: 'button', class: 'track', onClick: () => load({ kind: 'saved', id }) },
         meta.art ? h('img', { src: meta.art, alt: '', loading: 'lazy', width: '80', height: '45' }) : h('i', { class: 'track-blank' }),
-        h('span', { class: 'track-name' }, h('b', null, meta.title), h('span', { class: 'num' }, [stars, meta.artist, time(meta.durationMs)].filter(Boolean).join(' · '))),
+        h('span', { class: 'track-name' }, h('b', null, meta.title), h('span', { class: 'num' }, [stars, isShared(id) ? 'Shared chart' : null, meta.artist, time(meta.durationMs)].filter(Boolean).join(' · '))),
         best ? h('span', { class: 'track-best', title: `Best: ${best.difficulty}` }, best.grade) : null,
       ),
       tools.hidden ? null : star,

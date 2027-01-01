@@ -1,14 +1,17 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
 import { IN_APP, ON_SITE, thisComputer } from '../app/platform.ts';
 import { SITE_URL } from '../app/links.ts';
-import { demoBeatmap, LOAD_STEPS, loadSong, type LoadStep, type Song, type Source } from '../app/song.ts';
+import { NeedsAudio, openShared } from '../app/shared.ts';
+import { demoBeatmap, LOAD_STEPS, loadSong, type LoadProgress, type LoadStep, type Song, type Source } from '../app/song.ts';
 import { GameSession } from '../game/session.ts';
 import { levelAt } from '../game/xp.ts';
+import { CHART_FILE, readChartFile, type SharedChart } from '../store/chart-file.ts';
 import { listTracks } from '../store/library.ts';
 import { getProgress } from '../store/progress.ts';
 import { dailyFor, untilMidnight } from '../store/daily.ts';
 import { recentResults } from '../store/scores.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
+import { isShared } from '../store/track-id.ts';
 import { parseVideoId } from '../store/youtube.ts';
 import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
@@ -19,7 +22,10 @@ import { libraryPanel } from './library.ts';
 import { playScreen } from './play.ts';
 import { profileScreen } from './profile.ts';
 import { openSettings } from './settings.ts';
+import { askForAudio } from './share.ts';
 import { songScreen } from './song.ts';
+
+const AUDIO_TYPES = 'audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac';
 
 const STEP_LABEL: Record<LoadStep, string> = {
   find: 'Finding the song',
@@ -27,6 +33,8 @@ const STEP_LABEL: Record<LoadStep, string> = {
   listen: 'Listening for the beat',
   chart: 'Writing four charts',
 };
+
+type HomeSource = Source | { kind: 'shared'; chart: SharedChart; file: File | null };
 
 export function homeScreen(initial?: { source?: Source; error?: string }): Screen {
   let session: GameSession | null = null;
@@ -38,12 +46,22 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     id: 'link', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go',
     placeholder: 'youtube.com/watch?v=…', 'aria-describedby': 'link-error',
   });
-  const picker = h('input', { type: 'file', accept: 'audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
+  const picker = h('input', { type: 'file', accept: AUDIO_TYPES, class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
   picker.addEventListener('change', () => {
     const file = picker.files?.[0];
     picker.value = '';
-    if (file) void load({ kind: 'file', file });
+    // Chat apps like to rename what they pass on, so only real audio is taken for a song here.
+    if (file) void take(file, CHART_FILE.test(file.name) || (!picker.accept && !/^(audio|video)\//.test(file.type)));
   });
+  const pickAudio = (): void => {
+    picker.accept = AUDIO_TYPES;
+    picker.click();
+  };
+  /** Phones grey out files of a type they do not know, so this shows all of them. */
+  const pickChart = (): void => {
+    picker.accept = '';
+    picker.click();
+  };
 
   const fail = (message: string): void => {
     error.textContent = message;
@@ -56,7 +74,8 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
   input.addEventListener('input', clearError);
 
   const demo = button('Try the demo song', () => void load({ kind: 'demo' }));
-  const useFile = button('Use an audio file', () => picker.click());
+  const useFile = button('Use an audio file', pickAudio);
+  const useChart = button('Open a shared chart', pickChart, { kind: 'quiet', class: 'open-chart' });
   const form = h(
     'form',
     {
@@ -80,6 +99,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       'div',
       { class: 'row' },
       ...(ON_SITE ? [demo, useFile] : [useFile, demo]),
+      useChart,
       picker,
     ),
   );
@@ -102,7 +122,28 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     fill.style.transform = `scaleX(${before + shares[at] * (ratio ?? 0.3)})`;
   };
 
-  async function load(source: Source, next: (song: Song) => Screen = songScreen): Promise<void> {
+  /** A chart that waits for the player to choose its song. */
+  let waiting: { chart: SharedChart; dialog: { close(): void } } | null = null;
+
+  function ask(chart: SharedChart, problem: string): void {
+    const mine = { chart, dialog: askForAudio(chart, problem, pickAudio, () => waiting === mine && (waiting = null)) };
+    waiting = mine;
+  }
+
+  /** An audio file or a chart file, chosen or dropped. */
+  async function take(file: File, asChart = CHART_FILE.test(file.name)): Promise<void> {
+    if (!asChart) return load(waiting ? { kind: 'shared', chart: waiting.chart, file } : { kind: 'file', file });
+    try {
+      const chart = await readChartFile(file);
+      if (alive) await load({ kind: 'shared', chart, file: null });
+    } catch (err) {
+      waiting?.dialog.close();
+      fail((err as Error).message);
+    }
+  }
+
+  async function load(source: HomeSource, next: (song: Song) => Screen = songScreen): Promise<void> {
+    waiting?.dialog.close();
     loading?.abort();
     const mine = (loading = new AbortController());
     clearError();
@@ -111,9 +152,13 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     fill.style.transform = 'scaleX(0)';
     let song: Song | null = null;
     try {
-      song = await loadSong(source, (step, ratio) => loading === mine && showProgress(step, ratio), mine.signal);
+      const report: LoadProgress = (step, ratio) => void (loading === mine && showProgress(step, ratio));
+      song = await (source.kind === 'shared' ? openShared(source.chart, source.file, report, mine.signal) : loadSong(source, report, mine.signal));
     } catch (err) {
-      if (loading === mine && alive && !mine.signal.aborted) fail(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+      if (loading !== mine || !alive || mine.signal.aborted) {
+        // Nobody is waiting for it any more.
+      } else if (source.kind === 'shared' && err instanceof NeedsAudio) ask(source.chart, err.message);
+      else fail(err instanceof Error ? err.message : 'Something went wrong. Try again.');
     }
     if (loading !== mine) return;
     loading = null;
@@ -127,7 +172,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
   const daily = h('section', { 'aria-label': 'Daily challenge', hidden: true });
   let midnight = 0;
   async function showDaily(): Promise<void> {
-    const songs = (await listTracks()).map((t) => t.meta).filter((m) => m.id !== 'demo');
+    const songs = (await listTracks()).map((t) => t.meta).filter((m) => m.id !== 'demo' && !isShared(m.id));
     if (!alive) return;
     const today = dailyFor(songs, recentResults());
     const source: Source = today.trackId === 'demo' ? { kind: 'demo' } : { kind: 'saved', id: today.trackId };
@@ -184,7 +229,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     e.preventDefault();
     el.dataset.drag = String(e.type === 'dragover');
     const file = e.type === 'drop' ? e.dataTransfer?.files[0] : undefined;
-    if (file) void load({ kind: 'file', file });
+    if (file) void take(file);
   };
   // Pasting anywhere is the fastest way in.
   const onPaste = (e: ClipboardEvent): void => {
@@ -220,6 +265,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     },
     leave() {
       alive = false;
+      waiting?.dialog.close();
       loading?.abort();
       clearTimeout(midnight);
       document.removeEventListener('visibilitychange', onWake);
