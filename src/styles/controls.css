@@ -75,11 +75,36 @@ input[type='range']:active::-moz-range-thumb { background: var(--amber); }
 .toggle input:checked::before { background: var(--on-amber); transform: translateX(22px); }
 
 .key-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-8); }
-.key { min-height: 4rem; border: 2px solid var(--ice); border-radius: var(--radius); background: none; font-size: var(--t-large); font-weight: 700; cursor: pointer; }
-.key[data-lane='1'], .key[data-lane='2'] { border-color: var(--amber); }
+.key { min-height: 4rem; border: 2px solid var(--lane); border-radius: var(--radius); background: none; font-size: var(--t-large); font-weight: 700; cursor: pointer; }
+[data-lane='0'] { --lane: var(--lane-0); --hold: var(--hold-0); }
+[data-lane='1'] { --lane: var(--lane-1); --hold: var(--hold-1); }
+[data-lane='2'] { --lane: var(--lane-2); --hold: var(--hold-2); }
+[data-lane='3'] { --lane: var(--lane-3); --hold: var(--hold-3); }
 .key:hover { background: rgb(223 233 255 / 0.07); }
 .key[data-waiting] { background: var(--ice); color: var(--ground); }
-.key[data-lane='1'][data-waiting], .key[data-lane='2'][data-waiting] { background: var(--amber); color: var(--on-amber); }
+
+/* The browser's own colour picker behind a note-sized sample. */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); gap: var(--s-16) var(--s-8); }
+.swatch { display: flex; flex-direction: column; align-items: center; gap: var(--s-4); font-size: var(--t-small); text-align: center; cursor: pointer; }
+.swatch[hidden] { display: none; }
+.swatch input { appearance: none; width: var(--target); height: var(--target); padding: 0; border: 2px solid var(--line-strong); border-radius: 50%; background: none; cursor: pointer; transition: border-color var(--effect-fast); }
+.swatch input::-webkit-color-swatch-wrapper { padding: 3px; }
+.swatch input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.swatch input::-moz-color-swatch { border: 3px solid var(--panel); border-radius: 50%; }
+.swatch:hover input { border-color: var(--ice); }
+
+/* A small flat stage in the chosen colours. */
+.stage-sample { padding-block: var(--s-12); background: var(--panel); }
+@media (min-height: 600px) { .stage-sample { position: sticky; top: 0; z-index: 1; } }
+.stage-sample > div { position: relative; display: grid; grid-template-columns: repeat(4, 3.5rem); justify-content: center; height: 10.5rem; overflow: hidden; background: linear-gradient(var(--floor), var(--floor)) center / 14rem 100% no-repeat; }
+.stage-sample > div::before, .stage-sample > div::after { content: ''; position: absolute; inset-block: 0; width: 3px; background: var(--edge); box-shadow: 0 0 12px 2px var(--edge-glow); }
+.stage-sample > div::before { left: calc(50% - 7rem - 3px); }
+.stage-sample > div::after { left: calc(50% + 7rem); }
+.stage-sample [data-lane] { position: relative; }
+.stage-sample b, .stage-sample i { position: absolute; left: 4px; width: 3rem; height: 3rem; border-radius: 50%; }
+.stage-sample b { top: var(--y); background: var(--lane); border: 3px solid var(--rim); }
+.stage-sample i { bottom: 8px; border: 3px solid var(--lane); opacity: 0.7; }
+.stage-sample u { position: absolute; left: 9px; width: 2.375rem; top: 0; height: calc(var(--y) + 1.5rem); background: var(--hold); opacity: 0.5; }
 
 .dialog {
   margin: 0 0 0 auto;

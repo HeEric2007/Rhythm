@@ -36,6 +36,8 @@ top right shows the rank your score has reached so far.
 | --- | --- | --- | --- | --- |
 | Within | 38 ms | 68 ms | 105 ms | 140 ms |
 
+Settings, then Colors, changes the color of each lane, the long bars, the stage and the hit words.
+
 **If hits feel off**, especially with Bluetooth headphones, open Settings, then "Measure it for me",
 and tap along to 20 clicks.
 

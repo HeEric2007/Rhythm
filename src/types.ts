@@ -77,6 +77,19 @@ export interface PlayResult {
 
 export type Grade = 'SS' | 'S' | 'A' | 'B' | 'C' | 'D';
 
+/** Every colour is '#rrggbb'. */
+export interface StageColors {
+  lanes: [string, string, string, string];
+  /** Bars of long notes; null = the colour of their lane. */
+  holds: string | null;
+  /** Outline of the circles. */
+  rims: string;
+  edges: string;
+  floor: string;
+  /** Indexed by Judgement. */
+  judgements: [string, string, string, string, string];
+}
+
 export interface Settings {
   /** KeyboardEvent.code per lane. */
   keys: [string, string, string, string];
@@ -93,6 +106,7 @@ export interface Settings {
   scroll: 'down' | 'up';
   /** 0 to 1; how bright the concert behind the highway is. */
   stageLight: number;
+  colors: StageColors;
   /** null = follow the OS. */
   reducedMotion: boolean | null;
   showFps: boolean;

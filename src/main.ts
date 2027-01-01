@@ -5,10 +5,13 @@ import './styles/controls.css';
 import './styles/screens.css';
 import { go, mountNav, setMotionOverride } from './app/nav.ts';
 import { homeScreen } from './screens/home.ts';
-import { getSettings } from './store/settings.ts';
+import { getSettings, onSettings } from './store/settings.ts';
 import { parseVideoId } from './store/youtube.ts';
+import { paintColors } from './ui/theme.ts';
 
 setMotionOverride(getSettings().reducedMotion);
+paintColors(getSettings().colors);
+onSettings((settings) => paintColors(settings.colors));
 mountNav(document.getElementById('app')!);
 
 // Shared links look like /?v=<video id>.

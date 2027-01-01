@@ -104,11 +104,11 @@
 .tally div { display: grid; grid-template-columns: 5rem 3.5rem 1fr; align-items: center; gap: var(--s-8); }
 .tally dd { font-weight: 700; text-align: right; }
 .tally i { height: 12px; border-radius: 3px; background: var(--c); transform-origin: left; transform: scaleX(max(var(--share), 0.004)); animation: grow var(--spatial) both; }
-.tally [data-j='0'] { --c: var(--ice); }
-.tally [data-j='1'] { --c: var(--amber); }
-.tally [data-j='2'] { --c: var(--good); }
-.tally [data-j='3'] { --c: var(--ok); }
-.tally [data-j='4'] { --c: var(--miss); }
+.tally [data-j='0'] { --c: var(--judge-0); }
+.tally [data-j='1'] { --c: var(--judge-1); }
+.tally [data-j='2'] { --c: var(--judge-2); }
+.tally [data-j='3'] { --c: var(--judge-3); }
+.tally [data-j='4'] { --c: var(--judge-4); }
 @keyframes grow { from { transform: scaleX(0); } }
 .histogram { display: flex; align-items: flex-end; gap: 2px; height: 96px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1.5px 100% no-repeat; }
 .histogram i { flex: 1; height: max(2px, calc(var(--v) * 100%)); border-radius: 2px 2px 0 0; background: var(--ice); }

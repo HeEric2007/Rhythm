@@ -61,6 +61,15 @@ describe('settings', () => {
     });
   });
 
+  it('keeps usable colours and replaces the others', async () => {
+    saved.set('rhythm.settings', JSON.stringify({ colors: { lanes: ['#FF0000', 'red', 7], holds: '#00ff00', floor: '#12', judgements: 'x' } }));
+    const { getSettings, updateSettings, DEFAULT_SETTINGS } = await loadSettings();
+    const { lanes } = DEFAULT_SETTINGS.colors;
+    expect(getSettings().colors).toEqual({ ...DEFAULT_SETTINGS.colors, lanes: ['#ff0000', lanes[1], lanes[2], lanes[3]], holds: '#00ff00' });
+    updateSettings({ colors: { ...getSettings().colors, holds: null, rims: 'javascript:' } });
+    expect(getSettings().colors).toMatchObject({ holds: null, rims: '#ffffff' });
+  });
+
   it.each(['not json', 'null', '[]', '"text"'])('survives %s', async (text) => {
     saved.set('rhythm.settings', text);
     const { getSettings, DEFAULT_SETTINGS } = await loadSettings();

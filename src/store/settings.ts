@@ -1,4 +1,5 @@
 import type { Settings } from '../types.ts';
+import { DEFAULT_COLORS, sanitizeColors } from './colors.ts';
 import { readJson, writeJson } from './storage.ts';
 
 const KEY = 'rhythm.settings';
@@ -13,6 +14,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   view: 'stage',
   scroll: 'down',
   stageLight: 0.7,
+  colors: DEFAULT_COLORS,
   reducedMotion: null,
   showFps: false,
 });
@@ -38,6 +40,7 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
     view: r.view === 'stage' || r.view === 'flat' ? r.view : base.view,
     scroll: r.scroll === 'down' || r.scroll === 'up' ? r.scroll : base.scroll,
     stageLight: num('stageLight', 0, 1),
+    colors: sanitizeColors(r.colors, base.colors),
     reducedMotion:
       r.reducedMotion === null || typeof r.reducedMotion === 'boolean' ? r.reducedMotion : base.reducedMotion,
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,

@@ -14,7 +14,6 @@ import { NO_INSETS } from './layout.ts';
 import type { Insets } from './layout.ts';
 import type { ArtSource } from './scenery.ts';
 import { StageRenderer } from './renderer.ts';
-import type { StagePalette } from './renderer.ts';
 
 const LEAD_IN_MS = 1800;
 /** Even songs whose first note is late get a moment before the music. */
@@ -49,7 +48,6 @@ export interface GameSessionOptions {
   loop?: boolean;
   reducedMotion: boolean;
   safeArea?: Insets;
-  palette?: StagePalette;
   /** Shown on the video wall behind the stage. */
   art?: ArtSource | null;
   /** False hides score, combo and timing bar. Default true. */
@@ -116,7 +114,7 @@ export class GameSession implements JudgeSink {
     this.judge = new Judge(this.data, this);
     this.autoplay = options.autoplay ? new Autoplay(this.data, this.judge) : null;
     this.renderer = new StageRenderer(
-      canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, options.safeArea, options.palette, settings.view,
+      canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, settings.colors, options.safeArea, settings.view,
     );
     this.renderer.setLight(settings.stageLight);
     this.renderer.setScene(options.art ?? null, beatmap.energy, beatmap.durationMs);
@@ -235,6 +233,7 @@ export class GameSession implements JudgeSink {
     this.renderer.setScroll(s.scroll);
     this.renderer.setView(s.view);
     this.renderer.setLight(s.stageLight);
+    this.renderer.setColors(s.colors);
     this.redraw();
   }
 

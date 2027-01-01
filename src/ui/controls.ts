@@ -76,6 +76,18 @@ export function toggle(label: string, value: boolean, onChange: (v: boolean) => 
   return h('label', { class: 'field toggle' }, h('span', null, label), input);
 }
 
+/** A sample that opens the browser's colour picker. */
+export function swatch(label: string, value: string, onInput: (v: string) => void): { el: HTMLElement; set(v: string): void } {
+  const input = h('input', { type: 'color', value });
+  input.addEventListener('input', () => onInput(input.value));
+  return {
+    el: h('label', { class: 'swatch' }, input, h('span', null, label)),
+    set(v) {
+      input.value = v;
+    },
+  };
+}
+
 /** Modal on the native <dialog>: focus trap, Escape and inert background come for free. */
 export function openDialog(title: string, content: (Node | null)[], opts: { onClose?: () => void; class?: string } = {}): { close(): void; el: HTMLDialogElement } {
   const id = `dialog-${Math.random().toString(36).slice(2)}`;

@@ -1,4 +1,4 @@
-import type { Judgement } from '../types.ts';
+import type { Judgement, StageColors } from '../types.ts';
 import { GlyphAtlas, Glyph } from './atlas.ts';
 import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
@@ -6,48 +6,14 @@ import { HIT_WINDOW, RANKS, WINDOWS } from './judge.ts';
 import { layoutStage, NO_INSETS } from './layout.ts';
 import { PaceGuard } from './pace.ts';
 import type { Insets, StageLayout, View } from './layout.ts';
+import { C, COLORS, fillColors } from './palette.ts';
 import { Scenery } from './scenery.ts';
 import type { ArtSource } from './scenery.ts';
 import { buildProgram, FLOATS, FRAGMENT, Space, VERTEX } from './shaders.ts';
 
-export interface StagePalette {
-  highway: string;
-  /** How much of the page behind shows through the highway. */
-  highwayAlpha: number;
-  separator: string;
-  separatorAlpha: number;
-  outerNote: string;
-  /** Fill of the outer circles, strong enough to stand apart from their white rim. */
-  outerDisc: string;
-  innerNote: string;
-  /** Sides of the notes and the light they give off. */
-  outerGlow: string;
-  innerGlow: string;
-  /** Indexed by Judgement. */
-  judgements: readonly [string, string, string, string, string];
-  text: string;
-  muted: string;
-}
-
-export const StagePalette: StagePalette = {
-  highway: '#131a2b',
-  highwayAlpha: 0.97,
-  separator: '#ffffff',
-  separatorAlpha: 0.06,
-  outerNote: '#dfe9ff',
-  outerDisc: '#4d94ff',
-  innerNote: '#ffb938',
-  outerGlow: '#4b86ff',
-  innerGlow: '#ff7d14',
-  judgements: ['#dfe9ff', '#ffb938', '#4fd1b5', '#8a96b3', '#ff6b5e'],
-  text: '#dfe9ff',
-  muted: '#8a96b3',
-};
-
-/** Indices into the colour table. Judgements are JUDGE + n. */
-const C = { Highway: 0, Line: 1, Outer: 2, Inner: 3, Text: 4, Muted: 5, Judge: 6, OuterGlow: 11, InnerGlow: 12, White: 13, Disc: 14 } as const;
-const LANE_DISC = [C.Disc, C.Inner, C.Inner, C.Disc] as const;
-
+/** How much of the page behind is covered by the highway. */
+const HIGHWAY_ALPHA = 0.97;
+const SEPARATOR_ALPHA = 0.06;
 const MAX_DPR = 2.5;
 const CAPACITY = 4000;
 const BUFFERS = 3;
@@ -105,8 +71,7 @@ export class StageRenderer {
   private readonly data: ChartData;
   private readonly beats: Float64Array;
   private readonly downbeat: number;
-  private readonly palette: StagePalette;
-  private readonly colors = new Float32Array(3 * 15);
+  private readonly colors = new Float32Array(3 * COLORS);
   private safe: Insets;
   private scroll: 'down' | 'up';
   private view: View;
@@ -155,8 +120,8 @@ export class StageRenderer {
     beats: readonly number[],
     downbeat: number,
     scroll: 'down' | 'up',
+    colors: StageColors,
     safe: Insets = NO_INSETS,
-    palette: StagePalette = StagePalette,
     view: View = 'stage',
   ) {
     const gl = canvas.getContext('webgl2', {
@@ -177,12 +142,7 @@ export class StageRenderer {
     this.scroll = scroll;
     this.safe = safe;
     this.view = view;
-    this.palette = palette;
-    const { highway, separator, outerNote, innerNote, text, muted, judgements, outerGlow, innerGlow, outerDisc } = palette;
-    [highway, separator, outerNote, innerNote, text, muted, ...judgements, outerGlow, innerGlow, '#ffffff', outerDisc].forEach((hex, i) => {
-      const v = parseInt(hex.slice(1), 16);
-      this.colors.set([(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255], i * 3);
-    });
+    this.setColors(colors);
     canvas.style.display = 'block';
     canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
@@ -227,6 +187,10 @@ export class StageRenderer {
     this.view = view;
     this.seek();
     this.relayout();
+  }
+
+  setColors(colors: StageColors): void {
+    fillColors(this.colors, colors);
   }
 
   /** What is on the video wall, and how loud the song is over time (0 to 1). */
@@ -403,7 +367,7 @@ export class StageRenderer {
     b[o + 1] = l.top;
     b[o + 2] = width;
     b[o + 3] = l.bottom - l.top;
-    b[o + 11] = this.palette.highwayAlpha;
+    b[o + 11] = HIGHWAY_ALPHA;
     // Dark glass: the video wall shows through where the highway begins.
     if (deep) b[o + 12] = 0.86;
 
@@ -427,7 +391,7 @@ export class StageRenderer {
       const edge = i === 0 || i === 4;
       const x = l.left + i * l.lane;
       if (edge && deep) {
-        o = this.quad(C.OuterGlow, Space.Plane);
+        o = this.quad(C.EdgeGlow, Space.Plane);
         b[o] = x - 5 * s;
         b[o + 1] = l.top;
         b[o + 2] = 10 * s;
@@ -435,7 +399,7 @@ export class StageRenderer {
         b[o + 6] = 20 * s;
         b[o + 7] = 1;
         b[o + 11] = 0.3 + 0.35 * pulse;
-        o = this.quad(C.Outer, Space.Plane);
+        o = this.quad(C.Edge, Space.Plane);
         b[o] = x - 2 * s;
         b[o + 1] = l.top;
         b[o + 2] = 4 * s;
@@ -448,7 +412,7 @@ export class StageRenderer {
       b[o + 1] = l.top;
       b[o + 2] = line;
       b[o + 3] = l.bottom - l.top;
-      b[o + 11] = this.palette.separatorAlpha * (edge || deep ? 2 : 1);
+      b[o + 11] = SEPARATOR_ALPHA * (edge || deep ? 2 : 1);
     }
   }
 
@@ -459,7 +423,7 @@ export class StageRenderer {
     const x0 = l.left + (l.lane - l.noteW) / 2;
     const beamLength = Math.round(l.travel * (deep ? 0.75 : 0.5));
     for (let lane = 0; lane < 4; lane++) {
-      const color = LANE_DISC[lane];
+      const color = C.Lane + lane;
       const age = Math.max(0, now - this.laneUpAt[lane]) / BEAM_MS;
       const lit = this.laneDown[lane] ? 1 : age < 1 ? (1 - age) * (1 - age) : 0;
       if (lit > 0 && !this.reducedMotion) {
@@ -526,7 +490,7 @@ export class StageRenderer {
       const st = state[i];
       if (st === NoteState.Done || ends[i] < past) continue;
       const lane = lanes[i];
-      const color = LANE_DISC[lane];
+      const color = C.Hold + lane;
       const holding = st === NoteState.Holding;
       const lost = st === NoteState.Dropped || st === NoteState.Missed;
       // Distances from the receptor towards where notes come from.
@@ -554,7 +518,7 @@ export class StageRenderer {
         const y = receptor - dir * tail;
         this.disc(C.Highway, x + inset, y, body, 0, show);
         this.disc(color, x + inset, y, body, 0, alpha * show);
-        this.disc(lost ? color : C.White, x + inset, y, body, 3 * s, (lost ? 0.3 : 0.85) * show);
+        this.disc(lost ? color : C.Rim, x + inset, y, body, 3 * s, (lost ? 0.3 : 0.85) * show);
       }
       if (holding && !this.reducedMotion) {
         const o = this.disc(color, x, receptor, noteW, 0, deep ? 0.55 : 0.3);
@@ -574,9 +538,9 @@ export class StageRenderer {
       const x = x0 + lanes[i] * l.lane;
       const y = receptor - dir * away;
       const alpha = (lost ? 0.28 : 1) * Math.min(1, Math.max(0, (enter - away) * fadeIn));
-      this.disc(LANE_DISC[lanes[i]], x, y, noteW, 0, alpha);
-      // A white rim keeps the circle readable on any picture.
-      if (!lost) this.disc(C.White, x, y, noteW, rim, alpha);
+      this.disc(C.Lane + lanes[i], x, y, noteW, 0, alpha);
+      // A rim keeps the circle readable on any picture.
+      if (!lost) this.disc(C.Rim, x, y, noteW, rim, alpha);
     }
 
     if (this.reducedMotion || !deep) return;
@@ -625,7 +589,7 @@ export class StageRenderer {
       const left = 1 - age;
       const out = 1 - left * left * left;
       const x = l.left + lane * l.lane + (l.lane - noteW) / 2;
-      const color = kind === 0 ? LANE_DISC[lane] : C.Judge + kind;
+      const color = kind === 0 ? C.Lane + lane : C.Judge + kind;
       const grow = calm ? 0 : out * (deep ? 28 : 20) * power * s;
       if (age < 0.6) {
         const flash = 1 - age / 0.6;
@@ -652,7 +616,7 @@ export class StageRenderer {
       const round = this.combo % 50 === 0;
       const age = Math.max(0, now - this.popAt) / (round ? POP_MS * 3 : POP_MS);
       const pop = age < 1 && !this.reducedMotion ? 1 + (round ? 0.45 : 0.14) * (1 - age) * (1 - age) : 1;
-      const color = round && age < 1 ? C.Inner : C.Text;
+      const color = round && age < 1 ? C.Accent : C.Text;
       let digits = 1;
       for (let v = this.combo; v >= 10; v = (v / 10) | 0) digits++;
       const step = atlas.advanceBig * pop;
@@ -804,7 +768,7 @@ export class StageRenderer {
     const filled = Math.min(1, this.shownScore / 1e6);
     let rank = 0;
     while (rank < RANKS.length && this.shownScore >= RANKS[rank]) rank++;
-    const color = rank >= 4 ? C.Inner : C.Text;
+    const color = rank >= 4 ? C.Accent : C.Text;
     let o = this.quad(C.Text);
     b[o] = x0;
     b[o + 1] = y0;
@@ -857,7 +821,7 @@ export class StageRenderer {
     b[o + 3] = size;
     b[o + 4] = 5 * l.scale;
     b[o + 11] = 0.92;
-    o = this.quad(C.Inner);
+    o = this.quad(C.Accent);
     b[o] = mid - size / 2 - swell;
     b[o + 1] = y - size / 2 - swell;
     b[o + 2] = size + 2 * swell;
@@ -865,7 +829,7 @@ export class StageRenderer {
     b[o + 4] = 5 * l.scale + swell;
     b[o + 5] = 2.5 * l.scale;
     b[o + 11] = 1 - this.countPhase * 0.85;
-    o = this.glyph(slot, C.Inner);
+    o = this.glyph(slot, C.Accent);
     b[o] = Math.round(mid - atlas.w[slot] / 2);
     b[o + 1] = Math.round(y - atlas.h[slot] / 2);
   }

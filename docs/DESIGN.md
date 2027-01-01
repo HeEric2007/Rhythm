@@ -35,6 +35,8 @@ The systems decide proportion and behaviour. The look comes from the game.
 - **Blue outside, amber inside.** Lanes 1 and 4 are blue and lanes 2 and 3 are amber. Blue and
   yellow stay distinct in the common forms of colour blindness, and alternating them shows at a
   glance which hand a note belongs to.
+- **The player's colours win.** Lanes, long bars, outlines, edges, floor and judgements can all be changed.
+  The only limit is that a bright floor is dimmed, because combo and judgement are light text on it.
 - **One typeface.** Archivo has a width axis: wide and heavy for titles, normal for reading.
 - **The game is the hero image.** The home screen runs the real engine playing a real chart.
 - **The stage is a concert of the song itself.** The highway leans back in true perspective. The

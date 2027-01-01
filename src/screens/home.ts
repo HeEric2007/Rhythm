@@ -3,7 +3,7 @@ import { demoBeatmap, LOAD_STEPS, loadSong, type LoadStep, type Song, type Sourc
 import { GameSession } from '../game/session.ts';
 import { listTracks, removeTrack } from '../store/library.ts';
 import { bestFor } from '../store/scores.ts';
-import { getSettings } from '../store/settings.ts';
+import { getSettings, onSettings } from '../store/settings.ts';
 import { parseVideoId } from '../store/youtube.ts';
 import { DIFFICULTIES, type PlayResult } from '../types.ts';
 import { button } from '../ui/controls.ts';
@@ -153,6 +153,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
   const wide = matchMedia('(min-width: 840px)');
   /** On wide screens the concert fills the window and the highway keeps clear of the form. */
   const insets = () => ({ top: 0, right: 0, bottom: 0, left: wide.matches ? pane.offsetWidth : 0 });
+  let stopListening = (): void => {};
   const watch = new ResizeObserver(() => session?.setSafeArea(insets()));
   const el = h(
     'main',
@@ -203,6 +204,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
         canvas, touchTarget: stage, beatmap, art: drawCover('demo', beatmap.energy), safeArea: insets(), chart: beatmap.charts.hard, settings: { ...getSettings(), approachMs: 1000, view: 'stage', scroll: 'down', showFps: false },
         trackId: 'demo', autoplay: true, silent: true, loop: true, hud: false, reducedMotion: reducedMotion(), onEnd() {}, onPauseRequest() {},
       });
+      stopListening = onSettings(({ colors }) => session?.updateSettings({ colors }));
       void session.start();
       watch.observe(pane);
     },
@@ -210,6 +212,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       alive = false;
       loading?.abort();
       watch.disconnect();
+      stopListening();
       session?.destroy();
       for (const type of ['dragover', 'dragleave', 'drop'] as const) window.removeEventListener(type, onDrag);
       window.removeEventListener('paste', onPaste);
