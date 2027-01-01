@@ -1,4 +1,4 @@
-/** One instance = one rounded rectangle, ring, glow or glyph. 20 floats. */
+/** One instance = one rounded rectangle, other shape, ring, glow or glyph. 20 floats. */
 export const FLOATS = 20;
 
 /** Where an instance lives. Without a camera (flat view) everything is Screen. */
@@ -10,6 +10,18 @@ export const Space = {
   Upright: 2,
 } as const;
 
+/** What is cut out of an instance. Everything but Box fills the width of its square. */
+export const Kind = {
+  Box: 0,
+  Diamond: 1,
+  /** Left; the next three are down, up and right. */
+  Arrow: 2,
+  Star: 6,
+  Hex: 7,
+  /** A circle of the player's own picture. */
+  Picture: 8,
+} as const;
+
 /**
  * The highway is a plane seen in perspective. Its coordinates equal screen pixels at the receptor,
  * so drawing code is the same with and without a camera. The perspective divide is left to the GPU,
@@ -19,8 +31,8 @@ export const VERTEX = `#version 300 es
 layout(location = 0) in vec4 a_rect;   // x, y, width, height (device px, top left)
 layout(location = 1) in vec4 a_shape;  // radius (-1 = glyph), stroke (0 = filled), blur, additive 0..1
 layout(location = 2) in vec4 a_color;
-layout(location = 3) in vec4 a_extra;  // glyph: uv rect; shape: alpha at top, alpha at bottom, top light
-layout(location = 4) in vec4 a_space;  // space, base line (upright), lift above the plane
+layout(location = 3) in vec4 a_extra;  // glyph: uv rect; shape: alpha at top, alpha at bottom, top light, shine
+layout(location = 4) in vec4 a_space;  // space, base line (upright), lift above the plane, kind
 uniform vec2 u_view;
 uniform vec4 u_cam;                    // centre x, receptor y, horizon y, focal length (0 = flat)
 out vec2 v_pos;
@@ -29,6 +41,7 @@ flat out vec2 v_half;
 flat out vec4 v_shape;
 flat out vec4 v_color;
 flat out vec4 v_extra;
+flat out float v_kind;
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   bool glyph = a_shape.x < 0.0;
@@ -46,6 +59,7 @@ void main() {
   v_shape = a_shape;
   v_color = a_color;
   v_extra = a_extra;
+  v_kind = a_space.w;
   vec2 p = a_rect.xy + local;
   float w = 1.0;
   if (deep) {
@@ -57,9 +71,72 @@ void main() {
   gl_Position = vec4(ndc.x * w, -ndc.y * w, 0.0, w);
 }`;
 
+/** Distances to the shapes, exact on both sides of the edge, so that rims and glows are even all around. */
+const SHAPES = `
+// The outline of an arrow that points up, with room for its round corners.
+const vec2 ARROW[7] = vec2[7](vec2(0, -0.9), vec2(0.88, 0.02), vec2(0.34, 0.02), vec2(0.34, 0.86), vec2(-0.34, 0.86), vec2(-0.34, 0.02), vec2(-0.88, 0.02));
+
+float arrow(vec2 p) {
+  float d = dot(p - ARROW[0], p - ARROW[0]);
+  float side = 1.0;
+  for (int i = 0, j = 6; i < 7; j = i, i++) {
+    vec2 e = ARROW[j] - ARROW[i], w = p - ARROW[i];
+    vec2 b = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+    d = min(d, dot(b, b));
+    bvec3 c = bvec3(p.y >= ARROW[i].y, p.y < ARROW[j].y, e.x * w.y > e.y * w.x);
+    if (all(c) || all(not(c))) side = -side;
+  }
+  return side * sqrt(d);
+}
+
+// Corners on a circle of radius r, the first one up. An m of 2 joins them with straight lines, a larger one digs in.
+float corners(vec2 p, float r, float n, float m) {
+  float an = 3.1415927 / n, en = 3.1415927 / m;
+  vec2 acs = vec2(cos(an), sin(an)), ecs = vec2(cos(en), sin(en));
+  float bn = mod(atan(p.x, -p.y), 2.0 * an) - an;
+  p = length(p) * vec2(cos(bn), abs(sin(bn))) - r * acs;
+  p += ecs * clamp(-dot(p, ecs), 0.0, r * acs.y / ecs.y);
+  return length(p) * sign(p.x);
+}
+
+const float STAR = 1.0515, STAR_DROP = 0.1;
+
+float shape(vec2 p, float size, float r) {
+  if (v_kind < 1.5) return corners(p, size - r, 4.0, 2.0) - r;
+  if (v_kind < 5.5) {
+    vec2 q = v_kind < 2.5 ? vec2(-p.y, p.x) : v_kind < 3.5 ? -p : v_kind < 4.5 ? p : vec2(p.y, -p.x);
+    return arrow(q / size) * size - 0.1 * size;
+  }
+  if (v_kind < 6.5) return corners(p - vec2(0.0, STAR_DROP * size), STAR * size - r, 5.0, 2.9) - r;
+  return corners(p.yx, size - r, 6.0, 2.0) - r;
+}
+
+// Cut like a gem, lit from the top left. The middle stays plain.
+float facet(float angle) {
+  if (v_kind < 6.5) return fract(angle * 2.5 / 3.1415927) < 0.5 ? -1.0 : 1.0;
+  return sin((floor(angle * 3.0 / 3.1415927) + 0.5) * 3.1415927 / 3.0 - 0.6);
+}
+vec3 facets(vec3 rgb, vec2 p, float d, float px) {
+  if (v_kind < 6.5) p.y -= STAR_DROP * v_half.x;
+  float angle = atan(p.x, -p.y), e = 0.5 * px / max(length(p), px);
+  if (v_kind > 6.5) angle += 3.1415927 / 6.0;
+  float light = 0.5 * (facet(angle - e) + facet(angle + e));
+  float edge = v_kind < 6.5 ? 1.0 : clamp((d + 0.42) * v_half.x / px + 0.5, 0.0, 1.0);
+  rgb = mix(rgb, light > 0.0 ? vec3(1.0) : rgb * 0.35, abs(light) * edge * v_extra.w);
+  return rgb;
+}
+
+vec3 picture(vec3 lane, vec2 at, vec2 dx, vec2 dy) {
+  vec4 c = textureGrad(u_picture, at, dx, dy);
+  float light = dot(c.rgb, vec3(0.3, 0.59, 0.11)) / max(c.a, 1e-3);
+  vec3 tinted = mix(lane * (0.4 + 0.8 * light), vec3(1.0), 0.45 * smoothstep(0.6, 1.0, light));
+  return lane * (1.0 - c.a) + mix(c.rgb, tinted * c.a, v_extra.w);
+}`;
+
 export const FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D u_atlas;
+uniform sampler2D u_picture;
 uniform float u_fade;
 in vec2 v_pos;
 in float v_down;
@@ -67,11 +144,13 @@ flat in vec2 v_half;
 flat in vec4 v_shape;
 flat in vec4 v_color;
 flat in vec4 v_extra;
+flat in float v_kind;
 out vec4 o_color;
 
 // Coverage lost by something thinner than a pixel.
 float thin(float halfWidth, float px) { return min(1.0, 2.0 * halfWidth / (0.5 * px + halfWidth)); }
 
+${SHAPES}
 void main() {
   vec3 rgb = v_color.rgb;
   float a = v_color.a * u_fade;
@@ -87,6 +166,13 @@ void main() {
     float d = min(max(q.x, q.y), 0.0) + length(m) - r;
     vec2 n = m.x > 0.0 && m.y > 0.0 ? normalize(m) : q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
     float unit = max(length(n * px), 1e-4);
+    if (v_kind > 0.5 && v_kind < 7.5) {
+      d = shape(v_pos, v_half.x, r);
+      unit = max(px.x, 1e-4);
+      if (v_extra.w > 0.0) rgb = facets(rgb, v_pos, d / v_half.x, unit);
+    } else if (v_kind > 7.5) {
+      rgb = picture(rgb, v_pos / (2.0 * v_half) + 0.5, dx / (2.0 * v_half), dy / (2.0 * v_half));
+    }
     float stroke = v_shape.y;
     if (stroke > 0.0) {
       d = abs(d + stroke * 0.5) - stroke * 0.5;

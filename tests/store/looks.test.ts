@@ -1,0 +1,34 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SKIN_SHAPES } from '../../src/game/skins.ts';
+import { unlocked } from '../../src/store/looks.ts';
+import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/store/settings.ts';
+import { lockReason } from '../../src/store/unlocks.ts';
+import { SKINS } from '../../src/types.ts';
+
+vi.mock('../../src/store/unlocks.ts', () => ({ lockReason: vi.fn(() => null) }));
+const lock = (...ids: string[]) => vi.mocked(lockReason).mockImplementation((_, id) => (ids.includes(id) ? 'Play more' : null));
+beforeEach(() => void lock());
+
+describe('note skins', () => {
+  it('keep what is stored when it is known, and nothing else', () => {
+    expect(sanitizeSettings({ skin: 'hex', skinTint: false })).toMatchObject({ skin: 'hex', skinTint: false });
+    expect(sanitizeSettings({ skin: '__proto__', skinTint: 1 })).toMatchObject({ skin: 'circle', skinTint: true });
+  });
+
+  it('draw the default while they are locked, without forgetting the choice', () => {
+    const settings = { ...DEFAULT_SETTINGS, skin: 'star' as const };
+    expect(unlocked(settings)).toBe(settings);
+    lock('star');
+    expect(unlocked(settings).skin).toBe('circle');
+    expect(settings.skin).toBe('star');
+  });
+
+  it('are as wide as their target and no higher than wide', () => {
+    for (const id of SKINS) {
+      const { height, body, tail, kinds } = SKIN_SHAPES[id];
+      expect(height).toBeLessThanOrEqual(1);
+      expect(kinds).toHaveLength(4);
+      for (const inset of [body, tail]) expect(inset > 0 && inset < 0.3).toBe(true);
+    }
+  });
+});

@@ -3,22 +3,88 @@ import { approachFor, getSettings, speedOf, updateSettings } from '../store/sett
 import type { Settings } from '../types.ts';
 import { button, choice, openDialog, slider, toggle } from '../ui/controls.ts';
 import { h, keyName } from '../ui/dom.ts';
+import { tabs, type Tab } from '../ui/tabs.ts';
 import { openCalibration } from './calibrate.ts';
-import { colorControls } from './colors.ts';
+import { lookTab } from './look.ts';
 import { playSettings } from './play-settings.ts';
 
 const signed = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} ms`;
 const share = (v: number): string => `${Math.round(v * 100)}%`;
 
-export function openSettings(onClose?: () => void): void {
-  const s = getSettings();
-  const audioOffset = slider({
-    label: 'Sound delay', min: -200, max: 300, step: 1, value: s.audioOffsetMs, format: signed, onInput: (audioOffsetMs) => updateSettings({ audioOffsetMs }),
-  });
+let lastOpen = 'play';
 
-  openDialog(
-    'Settings',
-    [
+export function openSettings(onClose?: () => void): void {
+  const { bar, panel, leave } = tabs({
+    label: 'Settings',
+    class: 'stack-40',
+    tabs: [playTab, lookTab(), soundTab, keysTab],
+    start: lastOpen,
+    onChange: (id) => {
+      lastOpen = id;
+      el.scrollTop = 0;
+    },
+  });
+  bar.classList.add('tab-bar-main');
+  const { el } = openDialog('Settings', [bar, panel], {
+    class: 'settings',
+    onClose() {
+      leave();
+      onClose?.();
+    },
+  });
+}
+
+/** How the game plays. */
+const playTab: Tab = {
+  id: 'play',
+  label: 'Play',
+  panel: () => {
+    const s = getSettings();
+    return [
+      section(
+        'Notes',
+        speedSlider().el,
+        choice<Settings['view']>({ label: 'View', options: [{ value: 'stage', label: '3D' }, { value: 'flat', label: 'Flat' }], value: s.view, onChange: (view) => updateSettings({ view }) }),
+        choice<Settings['scroll']>({ label: 'Notes move (flat view)', options: [{ value: 'down', label: 'Down' }, { value: 'up', label: 'Up' }], value: s.scroll, onChange: (scroll) => updateSettings({ scroll }) }),
+      ),
+      section('While you play', ...playSettings(s)),
+      section(
+        'Comfort',
+        slider({ label: 'Stage lights', min: 0, max: 1, step: 0.05, value: s.stageLight, format: share, onInput: (stageLight) => updateSettings({ stageLight }) }).el,
+        toggle('Less motion', reducedMotion(), (reduced) => {
+          updateSettings({ reducedMotion: reduced });
+          setMotionOverride(reduced);
+        }),
+        toggle('Show frame rate', s.showFps, (showFps) => updateSettings({ showFps })),
+      ),
+    ];
+  },
+};
+
+const soundTab: Tab = {
+  id: 'sound',
+  label: 'Sound',
+  panel: () => {
+    const s = getSettings();
+    return [
+      section(
+        'Volume',
+        slider({ label: 'Music', min: 0, max: 1, step: 0.01, value: s.musicVolume, format: share, onInput: (musicVolume) => updateSettings({ musicVolume }) }).el,
+        slider({ label: 'Hit sounds', min: 0, max: 1, step: 0.01, value: s.hitVolume, format: share, onInput: (hitVolume) => updateSettings({ hitVolume }) }).el,
+      ),
+    ];
+  },
+};
+
+const keysTab: Tab = {
+  id: 'keys',
+  label: 'Keys and timing',
+  panel: () => {
+    const s = getSettings();
+    const audioOffset = slider({
+      label: 'Sound delay', min: -200, max: 300, step: 1, value: s.audioOffsetMs, format: signed, onInput: (audioOffsetMs) => updateSettings({ audioOffsetMs }),
+    });
+    return [
       section('Keys', keyBinder(), h('p', { class: 'muted' }, 'Choose a lane, then press the key you want.')),
       section(
         'Timing',
@@ -26,29 +92,9 @@ export function openSettings(onClose?: () => void): void {
         h('div', { class: 'row' }, button('Measure it for me', () => openCalibration((v) => audioOffset.set(v)))),
         slider({ label: 'Picture delay', min: -100, max: 100, step: 1, value: s.visualOffsetMs, format: signed, onInput: (visualOffsetMs) => updateSettings({ visualOffsetMs }) }).el,
       ),
-      section(
-        'Sound',
-        slider({ label: 'Music', min: 0, max: 1, step: 0.01, value: s.musicVolume, format: share, onInput: (musicVolume) => updateSettings({ musicVolume }) }).el,
-        slider({ label: 'Hit sounds', min: 0, max: 1, step: 0.01, value: s.hitVolume, format: share, onInput: (hitVolume) => updateSettings({ hitVolume }) }).el,
-      ),
-      section(
-        'Stage',
-        speedSlider().el,
-        choice<Settings['view']>({ label: 'View', options: [{ value: 'stage', label: '3D' }, { value: 'flat', label: 'Flat' }], value: s.view, onChange: (view) => updateSettings({ view }) }),
-        slider({ label: 'Stage lights', min: 0, max: 1, step: 0.05, value: s.stageLight, format: share, onInput: (stageLight) => updateSettings({ stageLight }) }).el,
-        choice<Settings['scroll']>({ label: 'Notes move (flat view)', options: [{ value: 'down', label: 'Down' }, { value: 'up', label: 'Up' }], value: s.scroll, onChange: (scroll) => updateSettings({ scroll }) }),
-        toggle('Less motion', reducedMotion(), (reduced) => {
-          updateSettings({ reducedMotion: reduced });
-          setMotionOverride(reduced);
-        }),
-        toggle('Show frame rate', s.showFps, (showFps) => updateSettings({ showFps })),
-      ),
-      section('Play', ...playSettings(s)),
-      section('Colors', colorControls()),
-    ],
-    { onClose },
-  );
-}
+    ];
+  },
+};
 
 /** How fast the notes come. The speed of the song itself is one of the mods. */
 export function speedSlider(): { el: HTMLElement; refresh(): void } {

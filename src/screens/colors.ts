@@ -1,7 +1,9 @@
 import { DEFAULT_COLORS, THEMES, usesTheme } from '../store/colors.ts';
 import { getSettings, updateSettings } from '../store/settings.ts';
+import { lockReason } from '../store/unlocks.ts';
 import type { StageColors } from '../types.ts';
 import { button, swatch, toggle } from '../ui/controls.ts';
+import { cards } from '../ui/cards.ts';
 import { h } from '../ui/dom.ts';
 
 const JUDGEMENTS = ['Perfect', 'Great', 'Good', 'OK', 'Miss'];
@@ -9,14 +11,20 @@ const JUDGEMENTS = ['Perfect', 'Great', 'Good', 'OK', 'Miss'];
 /** Every change is saved at once, and the stage behind the dialog follows. */
 export function colorControls(): HTMLElement {
   const own = h('div', { class: 'stack-24' });
-  const themes = THEMES.map(({ name, colors }) => {
-    const dots = colors.lanes.map((lane) => h('i', { style: { background: lane } }));
-    const b = h('button', { type: 'button', class: 'theme', style: { '--floor': colors.floor } }, h('span', { class: 'theme-dots', 'aria-hidden': 'true' }, dots), h('span', null, name));
-    b.addEventListener('click', () => {
-      change(colors);
+  const themes = cards({
+    label: 'Themes',
+    class: 'themes',
+    cards: THEMES.map(({ name, colors }) => ({
+      value: name,
+      label: name,
+      icon: h('span', { class: 'theme-dots', style: { '--floor': colors.floor } }, colors.lanes.map((lane) => h('i', { style: { background: lane } }))),
+      locked: lockReason('theme', name),
+    })),
+    value: null,
+    onPick: (name) => {
+      change(THEMES.find((t) => t.name === name)!.colors);
       build();
-    });
-    return b;
+    },
   });
   const change = (patch: Partial<StageColors>): void => {
     updateSettings({ colors: { ...getSettings().colors, ...patch } });
@@ -24,7 +32,7 @@ export function colorControls(): HTMLElement {
   };
   const mark = (): void => {
     const now = getSettings().colors;
-    themes.forEach((b, i) => b.setAttribute('aria-pressed', String(usesTheme(now, THEMES[i].colors))));
+    themes.set(THEMES.find((t) => usesTheme(now, t.colors))?.name ?? null);
   };
   const replaced = <T extends string[]>(list: T, i: number, v: string): T => list.map((old, k) => (k === i ? v : old)) as T;
 
@@ -59,8 +67,7 @@ export function colorControls(): HTMLElement {
   return h(
     'div',
     { class: 'stack-24' },
-    sample(),
-    h('div', { class: 'stack-12', role: 'group', 'aria-label': 'Themes' }, h('h4', null, 'Themes'), h('div', { class: 'themes' }, themes)),
+    themes.el,
     own,
     button('Reset colors', () => {
       change(DEFAULT_COLORS);
@@ -71,13 +78,3 @@ export function colorControls(): HTMLElement {
 
 const group = (title: string, swatches: HTMLElement[]): HTMLElement =>
   h('div', { class: 'stack-12', role: 'group', 'aria-label': title }, h('h4', null, title), h('div', { class: 'swatches' }, swatches));
-
-/** Two single notes and two long ones above their targets. */
-function sample(): HTMLElement {
-  const y = ['2.5rem', '4.25rem', '1rem', '3.5rem'];
-  return h(
-    'div',
-    { class: 'stage-sample', 'aria-hidden': 'true' },
-    h('div', null, y.map((top, lane) => h('div', { 'data-lane': lane, style: { '--y': top } }, lane % 2 ? h('u') : null, h('i'), h('b')))),
-  );
-}

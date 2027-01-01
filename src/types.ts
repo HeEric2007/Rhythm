@@ -62,6 +62,10 @@ export type Judgement = 0 | 1 | 2 | 3 | 4;
 export const MODS = ['hidden', 'sudden', 'mirror', 'random', 'nolongs', 'suddendeath'] as const;
 export type ModId = (typeof MODS)[number];
 
+/** Shapes of the notes. `image` is the player's own picture, cut to a circle. */
+export const SKINS = ['circle', 'bar', 'diamond', 'arrow', 'image', 'star', 'hex'] as const;
+export type SkinId = (typeof SKINS)[number];
+
 /** Changes to the amounts in a chart: whole steps from -2 (far fewer) to 2 (far more), 0 = as made. */
 export interface ChartTune {
   notes: number;
@@ -131,6 +135,9 @@ export interface Settings {
   /** 0 to 1; how bright the concert behind the highway is. */
   stageLight: number;
   colors: StageColors;
+  skin: SkinId;
+  /** The player's own picture takes the color of its lane. */
+  skinTint: boolean;
   /** null = follow the OS. */
   reducedMotion: boolean | null;
   showFps: boolean;

@@ -1,4 +1,4 @@
-import type { Judgement, StageColors } from '../types.ts';
+import type { Judgement, SkinId, StageColors } from '../types.ts';
 import { GlyphAtlas, Glyph } from './atlas.ts';
 import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
@@ -10,7 +10,8 @@ import type { Insets, StageLayout, View } from './layout.ts';
 import { C, COLORS, fillColors } from './palette.ts';
 import { Scenery } from './scenery.ts';
 import type { ArtSource } from './scenery.ts';
-import { buildProgram, FLOATS, FRAGMENT, Space, VERTEX } from './shaders.ts';
+import { buildProgram, FLOATS, FRAGMENT, Kind, Space, VERTEX } from './shaders.ts';
+import { SKIN_SHAPES } from './skins.ts';
 import type { Veil } from './veil.ts';
 
 /** How much of the page behind is covered by the highway. */
@@ -41,6 +42,7 @@ interface Program {
   arrays: WebGLVertexArrayObject[];
   buffers: WebGLBuffer[];
   texture: WebGLTexture;
+  picture: WebGLTexture;
 }
 
 /**
@@ -89,6 +91,13 @@ export class StageRenderer {
   private scenery: Scenery | null = null;
   private art: ArtSource | null = null;
   private light = 0.7;
+  private skin: SkinId = 'circle';
+  private shape = SKIN_SHAPES.circle;
+  /** The player's own picture on the notes, and whether it takes the color of the lane. */
+  private picture: HTMLCanvasElement | null = null;
+  private tint = true;
+  /** Draw as if the canvas were this many CSS px wide; 0 = as wide as it is. */
+  private modelWidth = 0;
   private energy: ArrayLike<number> = [];
   private energyMs = 1;
   private shownEnergy = 0.5;
@@ -205,6 +214,25 @@ export class StageRenderer {
     fillColors(this.colors, colors);
   }
 
+  setSkin(skin: SkinId, tint: boolean): void {
+    this.skin = skin;
+    this.shape = SKIN_SHAPES[skin];
+    this.tint = tint;
+  }
+
+  /** For the `image` skin. Until there is one, its notes are plain circles. */
+  setPicture(picture: HTMLCanvasElement | null): void {
+    if (picture === this.picture) return;
+    this.picture = picture;
+    this.uploadPicture();
+  }
+
+  /** Makes this stage a scale model of one `width` CSS px wide. */
+  setModel(width: number): void {
+    this.modelWidth = width;
+    this.relayout();
+  }
+
   /** What is on the video wall, and how loud the song is over time (0 to 1). */
   setScene(art: ArtSource | null, energy: ArrayLike<number>, durationMs: number): void {
     this.art = art;
@@ -279,7 +307,7 @@ export class StageRenderer {
   render(now: number, t: number): void {
     const p = this.program;
     if (!p || this.layout.width < 2 || this.layout.height < 2) return;
-    if (StageRenderer.pace.frame(now - this.lastNow)) this.relayout();
+    if (!this.modelWidth && StageRenderer.pace.frame(now - this.lastNow)) this.relayout();
     const beat = this.beatAt(t);
     const pulse = this.reducedMotion ? 0.4 : (1 - (beat - Math.floor(beat))) ** 3;
     this.n = 0;
@@ -356,6 +384,7 @@ export class StageRenderer {
     b[o + 16] = space;
     b[o + 17] = 0;
     b[o + 18] = 0;
+    b[o + 19] = Kind.Box;
     return o;
   }
 
@@ -462,28 +491,33 @@ export class StageRenderer {
           b[o + 13] = above ? 1 : 0;
         }
       }
-      this.disc(color, x0 + lane * l.lane, l.receptor, l.noteW, 0, 0.06 + 0.5 * lit);
-      this.disc(color, x0 + lane * l.lane, l.receptor, l.noteW, 4 * s, 0.65 + 0.35 * lit);
+      this.cut(lane, color, x0 + lane * l.lane, l.receptor, l.noteW, 0, 0.06 + 0.5 * lit);
+      this.cut(lane, color, x0 + lane * l.lane, l.receptor, l.noteW, 4 * s, 0.65 + 0.35 * lit);
     }
   }
 
-  /** A circle that faces the player, `size` wide, its middle on the highway at `y`. A stroke of 0 fills it. */
-  private disc(color: number, x: number, y: number, size: number, stroke: number, alpha: number): number {
-    const b = this.buf;
+  /**
+   * The shape of a note in `lane`, facing the player, `size` wide, its middle on the highway at `y`.
+   * A stroke of 0 fills it.
+   */
+  private cut(lane: number, color: number, x: number, y: number, size: number, stroke: number, alpha: number): number {
+    const { buf: b, shape } = this;
     const o = this.quad(color, Space.Upright);
+    const height = size * shape.height;
     b[o] = x;
-    b[o + 1] = y - size / 2;
+    b[o + 1] = y - height / 2;
     b[o + 2] = size;
-    b[o + 3] = size;
-    b[o + 4] = size / 2;
+    b[o + 3] = height;
+    b[o + 4] = size * shape.corner;
     b[o + 5] = stroke;
     b[o + 11] = alpha;
     b[o + 17] = y;
+    b[o + 19] = shape.kinds[lane];
     return o;
   }
 
   private drawNotes(t: number, now: number): void {
-    const { buf: b, layout: l, data, veil } = this;
+    const { buf: b, layout: l, data, shape, veil } = this;
     const { times, ends, lanes, holds, state, count } = data;
     const { scale: s, noteH, noteW, receptor, dir } = l;
     const deep = l.focal > 0;
@@ -494,9 +528,11 @@ export class StageRenderer {
     const x0 = l.left + (l.lane - noteW) / 2;
     // In perspective a note must leave before it gets behind the camera.
     const exit = (dir === 1 ? l.bottom - receptor : receptor - l.top) + (deep ? 0 : noteH);
-    const inset = noteW * 0.11;
+    const inset = noteW * shape.body;
+    const end = noteW * shape.tail;
     const body = noteW - 2 * inset;
     const rim = Math.max(3 * s, noteW * 0.055);
+    const pictured = this.skin === 'image' && this.picture !== null;
     const past = t - exit / speed;
     const ahead = t + this.approachMs;
     let i = this.firstNote;
@@ -536,14 +572,14 @@ export class StageRenderer {
       let show = Math.min(1, Math.max(0, (enter - tail) * fadeIn));
       if (veil) show *= veil.at(tail / l.travel);
       if (show > 0) {
-        // The time to let go is a circle as well. The dark one keeps the body from shining through.
+        // The time to let go has the shape of a note as well. The dark one keeps the body from shining through.
         const y = receptor - dir * tail;
-        this.disc(C.Highway, x + inset, y, body, 0, show);
-        this.disc(color, x + inset, y, body, 0, alpha * show);
-        this.disc(lost ? color : C.Rim, x + inset, y, body, 3 * s, (lost ? 0.3 : 0.85) * show);
+        this.cut(lane, C.Highway, x + end, y, noteW - 2 * end, 0, show);
+        this.cut(lane, color, x + end, y, noteW - 2 * end, 0, alpha * show);
+        this.cut(lane, lost ? color : C.Rim, x + end, y, noteW - 2 * end, 3 * s, (lost ? 0.3 : 0.85) * show);
       }
       if (holding && !this.reducedMotion) {
-        const o = this.disc(color, x, receptor, noteW, 0, deep ? 0.55 : 0.3);
+        const o = this.cut(lane, color, x, receptor, noteW, 0, deep ? 0.55 : 0.3);
         b[o + 6] = (deep ? 24 : 14) * s;
         b[o + 7] = 1;
       }
@@ -557,15 +593,20 @@ export class StageRenderer {
       if (st === NoteState.Holding && away < 0) away = 0;
       if (away < -exit) continue;
       const lost = st === NoteState.Dropped || st === NoteState.Missed;
-      const x = x0 + lanes[i] * l.lane;
+      const lane = lanes[i];
+      const x = x0 + lane * l.lane;
       const y = receptor - dir * away;
       let alpha = (lost ? 0.28 : 1) * Math.min(1, Math.max(0, (enter - away) * fadeIn));
       // What is being held is no secret any more.
       if (veil && st !== NoteState.Holding) alpha *= veil.at(away / l.travel);
       if (alpha === 0) continue;
-      this.disc(C.Lane + lanes[i], x, y, noteW, 0, alpha);
-      // A rim keeps the circle readable on any picture.
-      if (!lost) this.disc(C.Rim, x, y, noteW, rim, alpha);
+      const o = this.cut(lane, C.Lane + lane, x, y, noteW, 0, alpha);
+      if (pictured) {
+        b[o + 15] = this.tint ? 1 : 0;
+        b[o + 19] = Kind.Picture;
+      } else b[o + 15] = shape.shine;
+      // A rim keeps the note readable on any picture. Without a tint it also tells the lanes apart.
+      if (!lost) this.cut(lane, pictured && !this.tint ? C.Lane + lane : C.Rim, x, y, noteW, rim, alpha);
     }
 
     if (this.reducedMotion || !deep) return;
@@ -637,11 +678,11 @@ export class StageRenderer {
       const grow = calm ? 0 : out * (deep ? 28 : 20) * power * s;
       if (age < 0.6) {
         const flash = 1 - age / 0.6;
-        const o = this.disc(color, x, receptor, noteW, 0, 0.65 * power * flash * flash);
+        const o = this.cut(lane, color, x, receptor, noteW, 0, 0.65 * power * flash * flash);
         b[o + 6] = calm ? 0 : (deep ? 26 : 16) * s;
         b[o + 7] = 0.8;
       }
-      const o = this.disc(color, x - grow, receptor, noteW + 2 * grow, (1.5 + 4.5 * left) * s, power * left * left);
+      const o = this.cut(lane, color, x - grow, receptor, noteW + 2 * grow, (1.5 + 4.5 * left) * s, power * left * left);
       b[o + 7] = 0.5;
       if (calm) continue;
       for (let i = 0; i < SPARKS[kind]; i++) {
@@ -901,9 +942,10 @@ export class StageRenderer {
   private relayout(): void {
     const dpr = devicePixelRatio || 1;
     const { quality } = StageRenderer.pace;
-    const scale = Math.min(dpr, quality === 2 ? MAX_DPR : quality === 1 ? 1.5 : 1);
+    let scale = Math.min(dpr, quality === 2 ? MAX_DPR : quality === 1 ? 1.5 : 1);
     const width = Math.round((this.boxWidth * scale) / dpr);
     const height = Math.round((this.boxHeight * scale) / dpr);
+    if (this.modelWidth && width > 1) scale = width / this.modelWidth;
     this.layout = layoutStage(Math.max(1, width), Math.max(1, height), scale, this.scroll, this.safe, this.view, this.hud);
     if (width < 2 || height < 2) return;
     if (this.canvas.width !== width || this.canvas.height !== height) {
@@ -937,6 +979,7 @@ export class StageRenderer {
     this.program = this.createProgram();
     this.applyViewport();
     this.refreshAtlas();
+    this.uploadPicture();
     this.onLayout?.();
   };
 
@@ -968,6 +1011,15 @@ export class StageRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const picture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, picture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(gl.getUniformLocation(program, 'u_picture'), 2);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.DEPTH_TEST);
@@ -983,7 +1035,21 @@ export class StageRenderer {
       arrays,
       buffers,
       texture,
+      picture,
     };
+  }
+
+  /** It stays bound to a unit of its own. */
+  private uploadPicture(): void {
+    if (!this.program || !this.picture) return;
+    const { gl } = this;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.program.picture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.picture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** The context itself stays: the next session on this canvas gets the same one. */
@@ -997,6 +1063,7 @@ export class StageRenderer {
     for (const b of p.buffers) this.gl.deleteBuffer(b);
     scenery?.destroy();
     this.gl.deleteTexture(p.texture);
+    this.gl.deleteTexture(p.picture);
     this.gl.deleteProgram(p.program);
   }
 }

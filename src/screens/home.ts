@@ -7,6 +7,7 @@ import { GameSession } from '../game/session.ts';
 import { levelAt } from '../game/xp.ts';
 import { CHART_FILE, readChartFile, type SharedChart } from '../store/chart-file.ts';
 import { listTracks } from '../store/library.ts';
+import { lookOf } from '../store/looks.ts';
 import { getProgress } from '../store/progress.ts';
 import { dailyFor, untilMidnight } from '../store/daily.ts';
 import { recentResults } from '../store/scores.ts';
@@ -259,7 +260,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
         canvas, touchTarget: stage, beatmap, art: drawCover('demo', beatmap.energy), safeArea: insets(), chart: beatmap.charts.hard, settings: { ...getSettings(), approachMs: 1000, view: 'stage', scroll: 'down', showFps: false },
         trackId: 'demo', autoplay: true, silent: true, loop: true, hud: false, reducedMotion: reducedMotion(), onEnd() {}, onPauseRequest() {},
       });
-      stopListening = onSettings(({ colors }) => session?.updateSettings({ colors }));
+      stopListening = onSettings((next) => session?.updateSettings(lookOf(next)));
       void session.start();
       watch.observe(pane);
     },

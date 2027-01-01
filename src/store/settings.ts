@@ -1,4 +1,4 @@
-import type { Settings } from '../types.ts';
+import { SKINS, type Settings } from '../types.ts';
 import { DEFAULT_COLORS, sanitizeColors } from './colors.ts';
 import { readJson, writeJson } from './storage.ts';
 
@@ -15,6 +15,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   scroll: 'down',
   stageLight: 0.7,
   colors: DEFAULT_COLORS,
+  skin: 'circle',
+  skinTint: true,
   reducedMotion: null,
   showFps: false,
   health: false,
@@ -36,6 +38,7 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
     const v = r[key];
     return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : (base[key] as number);
   };
+  const one = <T extends string>(value: unknown, known: readonly T[], fallback: T): T => (known.includes(value as T) ? (value as T) : fallback);
   return {
     keys: validKeys(r.keys) ? ([...r.keys] as Settings['keys']) : ([...base.keys] as Settings['keys']),
     // The default of the first version, made for a steeper camera, is too slow for this one.
@@ -48,6 +51,8 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
     scroll: r.scroll === 'down' || r.scroll === 'up' ? r.scroll : base.scroll,
     stageLight: num('stageLight', 0, 1),
     colors: sanitizeColors(r.colors, base.colors),
+    skin: one(r.skin, SKINS, base.skin),
+    skinTint: typeof r.skinTint === 'boolean' ? r.skinTint : base.skinTint,
     reducedMotion:
       r.reducedMotion === null || typeof r.reducedMotion === 'boolean' ? r.reducedMotion : base.reducedMotion,
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,

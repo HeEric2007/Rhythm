@@ -47,6 +47,9 @@ The systems decide proportion and behaviour. The look comes from the game.
   the two are one, and a hold ends in a circle too. The camera is gentle, so notes grow about 2.4 times
   on their way instead of rushing at the end. The highway is nearly opaque, and combo and judgement lie
   under the notes. A flat view with constant speed is one switch away.
+- **Other shapes keep that promise.** Every note skin is as wide as the circle, has its middle on the
+  beat and meets a target of its own outline. Shapes are exact distance fields in the same draw call,
+  so rims stay even and edges sharp at any size.
 
 ## What this does not take
 

@@ -15,6 +15,7 @@ import { Judge } from './judge.ts';
 import type { JudgeSink } from './judge.ts';
 import { NO_INSETS } from './layout.ts';
 import type { Insets } from './layout.ts';
+import { applyLook } from './look.ts';
 import type { ArtSource } from './scenery.ts';
 import { PLAIN } from './mode.ts';
 import type { Section } from './practice.ts';
@@ -71,6 +72,8 @@ export interface GameSessionOptions {
   art?: ArtSource | null;
   /** False hides score, combo and timing bar. Default true. */
   hud?: boolean;
+  /** Show a scale model of a stage this many CSS px wide. */
+  modelWidth?: number;
   onEnd(result: PlayResult, record: RunRecord): void;
   /** Practice: the section has been played once more, and starts over. */
   onPass?(result: PlayResult): void;
@@ -175,7 +178,8 @@ export class GameSession implements JudgeSink {
     this.renderer = new StageRenderer(
       canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, settings.colors, options.safeArea, settings.view,
     );
-    this.renderer.setLight(settings.stageLight);
+    applyLook(this.renderer, this.settings, this.redraw);
+    if (options.modelWidth) this.renderer.setModel(options.modelWidth);
     this.renderer.setScene(options.art ?? null, beatmap.energy, beatmap.durationMs);
     this.renderer.hud = options.hud ?? true;
     this.renderer.reducedMotion = options.reducedMotion;
@@ -327,8 +331,7 @@ export class GameSession implements JudgeSink {
     this.renderer.seek();
     this.renderer.setScroll(s.scroll);
     this.renderer.setView(s.view);
-    this.renderer.setLight(s.stageLight);
-    this.renderer.setColors(s.colors);
+    applyLook(this.renderer, s, this.redraw);
     this.redraw();
   }
 
@@ -535,10 +538,10 @@ export class GameSession implements JudgeSink {
     this.raf = requestAnimationFrame(this.tick);
   }
 
-  private redraw(): void {
+  private readonly redraw = (): void => {
     // A running loop draws anyway, but a resize clears the canvas right now.
     if (this.phase !== 'idle' && this.phase !== 'destroyed') this.draw(performance.now());
-  }
+  };
 
   private finish(): void {
     this.robot?.step(Infinity);

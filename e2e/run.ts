@@ -153,6 +153,7 @@ async function menus(): Promise<void> {
     assert.equal(await speed.getAttribute('aria-valuetext'), '1x');
     await speed.fill('1.5');
     assert.equal(await speed.getAttribute('aria-valuetext'), '1.5x');
+    await page.getByRole('tab', { name: 'Look' }).click();
     const sakura = page.getByRole('button', { name: 'Sakura' });
     await sakura.click();
     assert.equal(await sakura.getAttribute('aria-pressed'), 'true');
@@ -161,10 +162,15 @@ async function menus(): Promise<void> {
     await page.getByLabel('Bars', { exact: true }).fill('#33ff99');
     await page.getByRole('group', { name: 'Themes' }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}colors.png` });
+    await page.getByRole('tab', { name: 'Notes' }).click();
+    await page.getByRole('button', { name: 'Diamonds' }).click();
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${OUT}skins.png` });
     await page.getByRole('button', { name: 'Done' }).click();
     await page.reload();
     assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /showFps\\*":true/);
     assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /approachMs\\*":500/);
+    assert.match(await page.evaluate(() => JSON.stringify(localStorage)), /skin\\*":\\*"diamond/);
     const painted = await page.evaluate(() => ['--lane-0', '--hold-0', '--hold-2', '--lane-1'].map((v) => document.documentElement.style.getPropertyValue(v)));
     assert.deepEqual(painted, ['#ff3366', '#33ff99', '#33ff99', '#8ee6d8']);
   });

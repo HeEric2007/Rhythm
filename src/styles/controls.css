@@ -93,26 +93,6 @@ input[type='range']:active::-moz-range-thumb { background: var(--amber); }
 .swatch input::-moz-color-swatch { border: 3px solid var(--panel); border-radius: 50%; }
 .swatch:hover input { border-color: var(--ice); }
 
-.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-8); }
-.theme { display: flex; flex-direction: column; align-items: center; gap: var(--s-8); padding: var(--s-12) var(--s-4) var(--s-8); border: 1.5px solid var(--line-strong); border-radius: var(--radius); background: var(--floor); font-size: var(--t-small); font-weight: 600; cursor: pointer; transition: border-color var(--effect-fast); }
-.theme:hover { border-color: var(--ice); }
-.theme[aria-pressed='true'] { border-color: var(--ice); box-shadow: inset 0 0 0 1.5px var(--ice); }
-.theme-dots { display: flex; gap: 3px; }
-.theme-dots i { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #fff; }
-
-/* A small flat stage in the chosen colours. */
-.stage-sample { padding-block: var(--s-12); background: var(--panel); }
-@media (min-height: 600px) { .stage-sample { position: sticky; top: 0; z-index: 1; } }
-.stage-sample > div { position: relative; display: grid; grid-template-columns: repeat(4, 3.5rem); justify-content: center; height: 10.5rem; overflow: hidden; background: linear-gradient(var(--floor), var(--floor)) center / 14rem 100% no-repeat; }
-.stage-sample > div::before, .stage-sample > div::after { content: ''; position: absolute; inset-block: 0; width: 3px; background: var(--edge); box-shadow: 0 0 12px 2px var(--edge-glow); }
-.stage-sample > div::before { left: calc(50% - 7rem - 3px); }
-.stage-sample > div::after { left: calc(50% + 7rem); }
-.stage-sample [data-lane] { position: relative; }
-.stage-sample b, .stage-sample i { position: absolute; left: 4px; width: 3rem; height: 3rem; border-radius: 50%; }
-.stage-sample b { top: var(--y); background: var(--lane); border: 3px solid var(--rim); }
-.stage-sample i { bottom: 8px; border: 3px solid var(--lane); opacity: 0.7; }
-.stage-sample u { position: absolute; left: 9px; width: 2.375rem; top: 0; height: calc(var(--y) + 1.5rem); background: var(--hold); opacity: 0.5; }
-
 .dialog {
   margin: 0 0 0 auto;
   width: min(28rem, 100vw);
