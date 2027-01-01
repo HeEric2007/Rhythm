@@ -1,4 +1,5 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
+import { ON_SITE, thisComputer } from '../app/platform.ts';
 import { demoBeatmap, LOAD_STEPS, loadSong, type LoadStep, type Song, type Source } from '../app/song.ts';
 import { GameSession } from '../game/session.ts';
 import { listTracks, removeTrack } from '../store/library.ts';
@@ -9,6 +10,7 @@ import { DIFFICULTIES, type PlayResult } from '../types.ts';
 import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
 import { h, time } from '../ui/dom.ts';
+import { downloadLink, installScreen, PLATFORM_NAME } from './install.ts';
 import { openSettings } from './settings.ts';
 import { songScreen } from './song.ts';
 
@@ -46,6 +48,8 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
   };
   input.addEventListener('input', clearError);
 
+  const demo = button('Try the demo song', () => void load({ kind: 'demo' }));
+  const useFile = button('Use an audio file', () => picker.click());
   const form = h(
     'form',
     {
@@ -53,6 +57,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       novalidate: true,
       onSubmit: (e: Event) => {
         e.preventDefault();
+        if (ON_SITE) return;
         const id = parseVideoId(input.value);
         if (id) void load({ kind: 'youtube', id });
         else {
@@ -61,14 +66,13 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
         }
       },
     },
-    h('label', { for: 'link' }, 'YouTube link'),
-    h('div', { class: 'link-row' }, input, button('Make chart', () => {}, { kind: 'note', type: 'submit' })),
+    ON_SITE ? null : h('label', { for: 'link' }, 'YouTube link'),
+    ON_SITE ? getApp() : h('div', { class: 'link-row' }, input, button('Make chart', () => {}, { kind: 'note', type: 'submit' })),
     error,
     h(
       'div',
       { class: 'row' },
-      button('Use an audio file', () => picker.click()),
-      button('Try the demo song', () => void load({ kind: 'demo' })),
+      ...(ON_SITE ? [demo, useFile] : [useFile, demo]),
       picker,
     ),
   );
@@ -110,7 +114,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     if (song) return go(songScreen(song));
     progress.hidden = true;
     form.hidden = false;
-    input.focus();
+    if (!ON_SITE) input.focus();
   }
 
   const library = h('section', { class: 'library stack-12', 'aria-labelledby': 'library-title', hidden: true });
@@ -166,7 +170,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       h(
         'div',
         { class: 'home-main' },
-        h('div', { class: 'stack-16' }, h('h1', null, 'Play any song'), h('p', { class: 'lede' }, 'Paste a YouTube link. Its beats become a four-lane chart in four difficulties.')),
+        h('div', { class: 'stack-16' }, h('h1', null, 'Play any song'), h('p', { class: 'lede' }, ON_SITE ? 'Get the app, paste a YouTube link, and its beats become a four-lane chart. Or try it right here first.' : 'Paste a YouTube link. Its beats become a four-lane chart in four difficulties.')),
         form,
         progress,
         library,
@@ -181,7 +185,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
   };
   // Pasting anywhere is the fastest way in.
   const onPaste = (e: ClipboardEvent): void => {
-    if (e.target === input || form.hidden) return;
+    if (ON_SITE || e.target === input || form.hidden) return;
     const text = e.clipboardData?.getData('text') ?? '';
     if (!parseVideoId(text)) return;
     input.value = text.trim();
@@ -196,7 +200,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       window.addEventListener('paste', onPaste);
       if (initial?.error) fail(initial.error);
       if (initial?.source) void load(initial.source);
-      else if (matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
+      else if (!ON_SITE && matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
       void showLibrary();
       const beatmap = await demoBeatmap();
       if (!alive) return;
@@ -218,4 +222,14 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       window.removeEventListener('paste', onPaste);
     },
   };
+}
+
+/** The site's main offer: the right download for this computer, and the other one within reach. */
+function getApp(): HTMLElement {
+  const here = thisComputer();
+  const link = (platform: 'mac' | 'windows', kind: 'note' | 'receptor'): HTMLElement =>
+    // The page moves on once the browser has taken the download.
+    downloadLink(platform, `Download for ${PLATFORM_NAME[platform]}`, kind, () => void setTimeout(() => go(installScreen(platform, true)), 300));
+  if (here) return h('div', { class: 'row get-app' }, link(here, 'note'), h('a', { class: 'btn btn-quiet', href: `#${here === 'mac' ? 'windows' : 'mac'}` }, here === 'mac' ? 'Windows version' : 'Mac version'));
+  return h('p', { class: 'muted' }, 'The app is for ', h('a', { href: '#mac' }, 'Mac'), ' and ', h('a', { href: '#windows' }, 'Windows'), ' computers. On this device you can play the demo or your own audio files.');
 }

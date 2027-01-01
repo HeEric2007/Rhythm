@@ -4,7 +4,9 @@ import './styles/base.css';
 import './styles/controls.css';
 import './styles/screens.css';
 import { go, mountNav, setMotionOverride } from './app/nav.ts';
+import { ON_SITE } from './app/platform.ts';
 import { homeScreen } from './screens/home.ts';
+import { installScreen } from './screens/install.ts';
 import { getSettings, onSettings } from './store/settings.ts';
 import { parseVideoId } from './store/youtube.ts';
 import { paintColors } from './ui/theme.ts';
@@ -17,4 +19,12 @@ mountNav(document.getElementById('app')!);
 // Shared links look like /?v=<video id>.
 const shared = new URLSearchParams(location.search).get('v');
 const id = shared && parseVideoId(shared);
-go(homeScreen(id ? { source: { kind: 'youtube', id } } : undefined));
+/** The site's addresses #mac and #windows lead straight to the install steps. */
+function guide(): boolean {
+  if (!ON_SITE || !/^#(mac|windows)$/.test(location.hash)) return false;
+  go(installScreen(location.hash.slice(1) as 'mac' | 'windows'));
+  return true;
+}
+if (ON_SITE) window.addEventListener('hashchange', guide);
+
+if (!guide()) go(homeScreen(id ? { source: { kind: 'youtube', id } } : undefined));
