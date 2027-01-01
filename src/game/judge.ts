@@ -3,10 +3,10 @@ import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
 
 /** Half-widths in ms: perfect, great, good, ok. Later than ok is a miss. */
-export const WINDOWS = [22, 45, 80, 115] as const;
+export const WINDOWS = [27, 54, 92, 130] as const;
 export const HIT_WINDOW = WINDOWS[3];
 /** A hold may be let go this much before its end. */
-export const RELEASE_WINDOW = 100;
+export const RELEASE_WINDOW = 120;
 /** Accuracy weights in tenths, so that sums stay exact. */
 const WEIGHTS = [10, 9, 6, 3, 0] as const;
 /**
@@ -163,7 +163,7 @@ export class Judge {
    * across lanes: combo and score must not depend on how often this is called.
    */
   private settle(t: number): void {
-    const { laneNotes, laneStart, times, ends, holds, state } = this.data;
+    const { laneNotes, laneStart, ends, holds, state } = this.data;
     for (;;) {
       let lane = -1;
       let due = Infinity;
@@ -176,7 +176,7 @@ export class Judge {
           if (at > t) continue;
         } else {
           if (this.next[l] >= laneStart[l + 1]) continue;
-          at = times[laneNotes[this.next[l]]] + HIT_WINDOW;
+          at = this.deadline(l);
           if (at >= t) continue;
         }
         if (at < due) {
@@ -195,6 +195,19 @@ export class Judge {
       this.count(4, lane, 0, false, note);
       if (holds[note]) this.count(4, lane, 0, true, note);
     }
+  }
+
+  /**
+   * The latest time at which the lane's next note can be hit. When another note follows
+   * closely, a press that is perfect for that one is not spent on the one that was skipped.
+   */
+  private deadline(lane: number): number {
+    const { laneNotes, laneStart, times } = this.data;
+    const at = this.next[lane];
+    const time = times[laneNotes[at]];
+    if (at + 1 >= laneStart[lane + 1]) return time + HIT_WINDOW;
+    const gap = times[laneNotes[at + 1]] - time;
+    return time + Math.min(HIT_WINDOW, Math.max(WINDOWS[2], gap - WINDOWS[0]));
   }
 
   private endHold(lane: number, judgement: Judgement): void {
