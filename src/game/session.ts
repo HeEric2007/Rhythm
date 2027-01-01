@@ -200,7 +200,7 @@ export class GameSession implements JudgeSink {
       this.engine = engine;
       this.clock = engine.clock;
       engine.setEffectsVolume(settings.hitVolume);
-      this.sounds = new HitSounds(engine);
+      this.sounds = new HitSounds(engine, settings.hitSound);
       this.unsubscribe = engine.onStateChange((running) => {
         if (!running) this.interrupt();
       });
@@ -327,6 +327,7 @@ export class GameSession implements JudgeSink {
     }
     this.engine?.setMusicVolume(s.musicVolume);
     this.engine?.setEffectsVolume(s.hitVolume);
+    void this.sounds?.setPack(s.hitSound);
     this.renderer.approachMs = s.approachMs * this.rate;
     this.renderer.seek();
     this.renderer.setScroll(s.scroll);

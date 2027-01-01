@@ -40,3 +40,12 @@
 .theme-dots { display: flex; justify-content: center; gap: 3px; width: 100%; padding: 6px 10px; border-radius: 3px; background: var(--floor); }
 .themes .card-icon { width: 100%; }
 .theme-dots i { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #fff; }
+
+/* ---------- Hit sounds ---------- */
+.sounds { border-top: 1px solid var(--line); }
+.sound-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.sound-row label { flex: 1; display: flex; align-items: center; gap: var(--s-12); min-height: var(--target); cursor: pointer; }
+.sound-row input { appearance: none; flex: none; width: 1.25rem; height: 1.25rem; border: 1.5px solid var(--line-strong); border-radius: 50%; cursor: pointer; transition: border-color var(--effect-fast); }
+.sound-row label:hover input { border-color: var(--ice); }
+.sound-row input:checked { border: 6px solid var(--amber); }
+.sound-row input:checked + span { font-weight: 650; }

@@ -1,8 +1,12 @@
-import type { Settings, SkinId } from '../types.ts';
+import type { HitSoundId, Settings, SkinId } from '../types.ts';
 import { lockReason } from './unlocks.ts';
 
 export const SKIN_NAME: Readonly<Record<SkinId, string>> = {
   circle: 'Circles', bar: 'Bars', diamond: 'Diamonds', arrow: 'Arrows', image: 'Your picture', star: 'Stars', hex: 'Hexagons',
+};
+
+export const HIT_SOUND_NAME: Readonly<Record<HitSoundId, string>> = {
+  tick: 'Tick', clap: 'Clap', drum: 'Drum', bell: 'Bell', soft: 'Soft', own: 'Your own', off: 'Off',
 };
 
 /** What decides how the stage looks. */

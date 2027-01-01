@@ -62,6 +62,10 @@ export type Judgement = 0 | 1 | 2 | 3 | 4;
 export const MODS = ['hidden', 'sudden', 'mirror', 'random', 'nolongs', 'suddendeath'] as const;
 export type ModId = (typeof MODS)[number];
 
+/** What a hit sounds like. `own` is a sound file of the player's. */
+export const HIT_SOUNDS = ['tick', 'clap', 'drum', 'bell', 'soft', 'own', 'off'] as const;
+export type HitSoundId = (typeof HIT_SOUNDS)[number];
+
 /** Shapes of the notes. `image` is the player's own picture, cut to a circle. */
 export const SKINS = ['circle', 'bar', 'diamond', 'arrow', 'image', 'star', 'hex'] as const;
 export type SkinId = (typeof SKINS)[number];
@@ -138,6 +142,7 @@ export interface Settings {
   skin: SkinId;
   /** The player's own picture takes the color of its lane. */
   skinTint: boolean;
+  hitSound: HitSoundId;
   /** null = follow the OS. */
   reducedMotion: boolean | null;
   showFps: boolean;

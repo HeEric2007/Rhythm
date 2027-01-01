@@ -7,6 +7,7 @@ import { tabs, type Tab } from '../ui/tabs.ts';
 import { openCalibration } from './calibrate.ts';
 import { lookTab } from './look.ts';
 import { playSettings } from './play-settings.ts';
+import { hitSoundControls } from './sounds.ts';
 
 const signed = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} ms`;
 const share = (v: number): string => `${Math.round(v * 100)}%`;
@@ -72,6 +73,7 @@ const soundTab: Tab = {
         slider({ label: 'Music', min: 0, max: 1, step: 0.01, value: s.musicVolume, format: share, onInput: (musicVolume) => updateSettings({ musicVolume }) }).el,
         slider({ label: 'Hit sounds', min: 0, max: 1, step: 0.01, value: s.hitVolume, format: share, onInput: (hitVolume) => updateSettings({ hitVolume }) }).el,
       ),
+      section('Hit sound', ...hitSoundControls()),
     ];
   },
 };

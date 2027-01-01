@@ -1,5 +1,7 @@
-import type { Judgement } from '../types.ts';
+import type { HitSoundId, Judgement } from '../types.ts';
 import type { AudioEngine } from './engine.ts';
+import { ownSound, type Samples } from './ownsound.ts';
+import { renderBell, renderClap, renderDrum, renderSoft, type RenderSound } from './soundpacks.ts';
 
 /** Slight rise from left to right: enough to tell lanes apart, no melody. */
 const LANE_PITCH = [1, 1.05, 1.1, 1.155];
@@ -44,27 +46,47 @@ export function renderBreak(sampleRate: number): Float32Array<ArrayBuffer> {
   return out;
 }
 
+const PACKS: Record<Exclude<HitSoundId, 'own' | 'off'>, RenderSound> = {
+  tick: renderTick, clap: renderClap, drum: renderDrum, bell: renderBell, soft: renderSoft,
+};
+/** Buffers belong to no context, so a song starts with what the one before it has made. */
+const banks = new Map<string | Samples, AudioBuffer[]>();
+
 export class HitSounds {
   private readonly ctx: AudioContext;
-  private readonly bank: AudioBuffer[] = [];
+  /** One buffer per level and lane; empty = silence. */
+  private bank: AudioBuffer[] = [];
+  private pack: HitSoundId = 'tick';
   private readonly breakSound: AudioBuffer;
   private readonly outputs: AudioNode[] = [];
   private readonly centre: AudioNode;
   enabled = true;
+  /** Resolves when the chosen sound is loaded. */
+  readonly ready: Promise<void>;
 
-  constructor(engine: AudioEngine) {
+  constructor(engine: AudioEngine, pack: HitSoundId = 'tick') {
     const ctx = engine.context;
     this.ctx = ctx;
     this.centre = engine.effects;
-    for (const level of LEVELS) {
-      for (const pitch of LANE_PITCH) this.bank.push(this.toBuffer(renderTick(ctx.sampleRate, pitch, level)));
-    }
-    this.breakSound = this.toBuffer(renderBreak(ctx.sampleRate));
+    this.ready = this.setPack(pack);
+    this.breakSound = this.toBuffer([renderBreak(ctx.sampleRate)], ctx.sampleRate);
     for (const pan of LANE_PAN) {
       const node = ctx.createStereoPanner();
       node.pan.value = pan;
       node.connect(engine.effects);
       this.outputs.push(node);
+    }
+  }
+
+  /** The player's own sound has to be read first; until then, and if there is none, it is a tick. */
+  async setPack(pack: HitSoundId): Promise<void> {
+    this.pack = pack;
+    if (pack === 'off') this.bank = [];
+    else if (pack !== 'own') this.bank = this.synthesize(pack);
+    else {
+      if (!this.bank.length) this.bank = this.synthesize('tick');
+      const sound = await ownSound();
+      if (this.pack === 'own') this.bank = sound ? this.levels(sound) : this.synthesize('tick');
     }
   }
 
@@ -78,7 +100,7 @@ export class HitSounds {
   }
 
   comboBreak(): void {
-    this.start(this.breakSound, this.centre, 0);
+    if (this.pack !== 'off') this.start(this.breakSound, this.centre, 0);
   }
 
   destroy(): void {
@@ -86,18 +108,39 @@ export class HitSounds {
     for (const node of this.outputs) node.disconnect();
   }
 
-  private start(buffer: AudioBuffer, output: AudioNode, when: number): void {
+  private synthesize(pack: keyof typeof PACKS): AudioBuffer[] {
+    const { sampleRate } = this.ctx;
+    const key = `${pack} ${sampleRate}`;
+    let bank = banks.get(key);
+    if (!bank) banks.set(key, (bank = LEVELS.flatMap((level) => LANE_PITCH.map((pitch) => this.toBuffer([PACKS[pack](sampleRate, pitch, level)], sampleRate)))));
+    return bank;
+  }
+
+  /** The player's own sound keeps its pitch in every lane. */
+  private levels(sound: Samples): AudioBuffer[] {
+    let bank = banks.get(sound);
+    if (!bank) {
+      bank = LEVELS.flatMap((level) => {
+        const buffer = this.toBuffer(sound.channels.map((c) => c.map((v) => v * level)), sound.rate);
+        return LANE_PAN.map(() => buffer);
+      });
+      banks.set(sound, bank);
+    }
+    return bank;
+  }
+
+  private start(buffer: AudioBuffer | undefined, output: AudioNode, when: number): void {
     // Started while suspended, sounds would pile up and all play on resume.
-    if (!this.enabled || this.ctx.state !== 'running') return;
+    if (!buffer || !this.enabled || this.ctx.state !== 'running') return;
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
     src.connect(output);
     src.start(when);
   }
 
-  private toBuffer(samples: Float32Array<ArrayBuffer>): AudioBuffer {
-    const buffer = this.ctx.createBuffer(1, samples.length, this.ctx.sampleRate);
-    buffer.copyToChannel(samples, 0);
+  private toBuffer(channels: Float32Array<ArrayBuffer>[], rate: number): AudioBuffer {
+    const buffer = this.ctx.createBuffer(channels.length, channels[0].length, rate);
+    channels.forEach((samples, i) => buffer.copyToChannel(samples, i));
     return buffer;
   }
 }

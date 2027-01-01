@@ -1,4 +1,4 @@
-import { SKINS, type Settings } from '../types.ts';
+import { HIT_SOUNDS, SKINS, type Settings } from '../types.ts';
 import { DEFAULT_COLORS, sanitizeColors } from './colors.ts';
 import { readJson, writeJson } from './storage.ts';
 
@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   colors: DEFAULT_COLORS,
   skin: 'circle',
   skinTint: true,
+  hitSound: 'tick',
   reducedMotion: null,
   showFps: false,
   health: false,
@@ -53,6 +54,7 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
     colors: sanitizeColors(r.colors, base.colors),
     skin: one(r.skin, SKINS, base.skin),
     skinTint: typeof r.skinTint === 'boolean' ? r.skinTint : base.skinTint,
+    hitSound: one(r.hitSound, HIT_SOUNDS, base.hitSound),
     reducedMotion:
       r.reducedMotion === null || typeof r.reducedMotion === 'boolean' ? r.reducedMotion : base.reducedMotion,
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,
