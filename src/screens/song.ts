@@ -108,7 +108,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
         h('div', { class: 'row' }, tuneControl(song, () => picked, showCharts), mods.button, button('Practice', () => openPractice(song, picked, modeNow(), (practice, mode) => go(playScreen(song, picked, { practice, mode }))))),
         mods.summary,
         speed.el,
-        h('div', { class: 'row' }, button('Play', () => play(), { kind: 'note', hint: 'Enter', class: 'btn-wide' }), button('Watch it played', () => play(true)), watch.button),
+        h('div', { class: 'row song-go' }, button('Play', () => play(), { kind: 'note', hint: 'Enter', class: 'btn-wide' }), button('Watch it played', () => play(true)), watch.button),
         keys,
       ),
     ),

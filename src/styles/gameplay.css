@@ -16,6 +16,12 @@
 
 .pause p { color: var(--muted); }
 
+/* Play keeps a line of its own, above what can be watched. */
+@media (max-width: 599px) {
+  .song-go .btn { flex: 1 1 auto; }
+  .song-go .btn-wide { flex-basis: 100%; }
+}
+
 /* ---------- Practice ---------- */
 .map-pick { cursor: ew-resize; touch-action: none; }
 .map-part { position: absolute; inset: -4px auto; border: solid var(--amber); border-width: 0 3px; background: rgb(255 185 56 / 0.18); pointer-events: none; }
@@ -31,8 +37,11 @@
 @media (hover: none) { .practice .practice-keys { display: none; } }
 /* Beside the far end of the highway there is just enough room. */
 @media (max-width: 599px) {
-  .practice { left: calc(var(--s-8) + var(--safe-left)); top: calc(5.5rem + var(--safe-top)); width: 5.75rem; }
-  .practice-speed { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); }
-  .practice-speed output { order: -1; grid-column: 1 / 3; }
-  .practice > .btn { padding-inline: var(--s-8); font-size: var(--t-small); width: 5.75rem; }
+  .practice { left: calc(var(--s-8) + var(--safe-left)); top: calc(5.5rem + var(--safe-top)); width: 4rem; }
+  .practice-speed { flex-direction: column; align-items: flex-start; gap: var(--s-8); }
+  .practice-speed output { order: -1; min-width: 0; }
+  .practice b { font-size: var(--t-body); white-space: nowrap; }
+  .practice .btn { width: var(--target); padding-inline: 0; gap: 0; }
+  .practice > .btn { font-size: 0; }
+  .practice > .btn::before { content: '↻'; font-size: 1.375rem; }
 }
