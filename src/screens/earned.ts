@@ -1,5 +1,6 @@
 import { levelAt } from '../game/xp.ts';
 import type { Outcome } from '../app/outcome.ts';
+import { earnedBetween } from '../store/achievements.ts';
 import { h, number } from '../ui/dom.ts';
 import { levelBar } from '../ui/level.ts';
 
@@ -7,6 +8,7 @@ import { levelBar } from '../ui/level.ts';
 export function earnedStrip({ before, after }: NonNullable<Outcome['progress']>): HTMLElement {
   const { level } = levelAt(after.xp);
   const up = level > levelAt(before.xp).level;
+  const news = earnedBetween(before, after).map(({ name }) => ({ kind: 'Achievement', name }));
   return h(
     'section',
     { class: 'earned', 'aria-label': 'What you earned' },
@@ -16,5 +18,6 @@ export function earnedStrip({ before, after }: NonNullable<Outcome['progress']>)
       h('p', { class: 'earned-level num' }, h('b', { class: up ? 'earned-up' : '' }, up ? `You reached level ${level}` : `Level ${level}`), h('span', { class: 'muted' }, `+${number(after.xp - before.xp)} XP`)),
       levelBar(after.xp, after.xp - before.xp),
     ),
+    news.length ? h('ul', { class: 'news' }, news.map(({ kind, name }) => h('li', null, h('span', { class: 'hint' }, kind), h('b', null, name)))) : null,
   );
 }

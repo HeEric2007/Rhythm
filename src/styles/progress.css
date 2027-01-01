@@ -39,3 +39,17 @@
 .earned { display: grid; gap: var(--s-12) var(--s-32); padding: var(--s-16); border-radius: calc(var(--radius) * 2); background: var(--panel); }
 .earned-level { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-4) var(--s-12); }
 .earned-up { color: var(--amber); }
+.news { display: flex; flex-wrap: wrap; align-content: center; gap: var(--s-8) var(--s-24); }
+.news li { display: flex; flex-direction: column; padding-left: var(--s-12); border-left: 3px solid var(--amber); }
+@media (min-width: 840px) {
+  .earned { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--s-16) var(--s-24); }
+  .earned > :only-child { grid-column: 1 / -1; }
+}
+
+.achievements { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: var(--s-12); }
+.achievements li { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: var(--s-2) var(--s-12); padding: var(--s-12) var(--s-16); border: 1.5px solid var(--line); border-radius: var(--radius); }
+.achievements li > .muted { font-size: var(--t-small); grid-column: 1 / -1; grid-row: 2; }
+.achievements [data-earned] { background: var(--panel); border-color: transparent; box-shadow: inset 3px 0 0 var(--amber); }
+.achievement-done { color: var(--amber); font-size: var(--t-small); font-weight: 650; align-self: center; }
+.achievement-way { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-12); font-size: var(--t-small); color: var(--muted); }
+.achievement-way::before { content: ''; flex: 1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--ice) calc(var(--share) * 100%), var(--raised) 0); }
