@@ -20,6 +20,11 @@ export const Kind = {
   Hex: 7,
   /** A circle of the player's own picture. */
   Picture: 8,
+  /** Parts of the hit effects; turned by a_extra.w. */
+  Petal: 9,
+  Streak: 10,
+  /** Arcs all around a note: a_extra = how many, where they start, how thick, seed. */
+  Arcs: 11,
 } as const;
 
 /**
@@ -133,6 +138,75 @@ vec3 picture(vec3 lane, vec2 at, vec2 dx, vec2 dy) {
   return lane * (1.0 - c.a) + mix(c.rgb, tinted * c.a, v_extra.w);
 }`;
 
+/** Parts of the hit effects. `p` is -1 to 1 across the square, `px` the size of a pixel in it. */
+const SPARKLES = `
+float hash(float n) {
+  n = fract(n * 0.1031);
+  n *= n + 33.33;
+  return fract(2.0 * n * n);
+}
+// Zigzag through random points, one per step of x.
+float zigzag(float x, float seed) {
+  float i = floor(x);
+  return mix(hash(i + seed * 37.0), hash(i + 1.0 + seed * 37.0), x - i) - 0.5;
+}
+
+vec4 petal(vec2 p, float px, vec3 rgb) {
+  float turned = v_extra.z;
+  p.x /= abs(turned);
+  float y = 0.5 + 0.5 * p.y;
+  p.x *= mix(0.86, 1.5, y * y);
+  float d = length(vec2(abs(p.x) + 0.4, p.y)) - 1.04;
+  // The small notch at the tip that makes it a cherry blossom.
+  d = max(d, 0.3 - length(vec2(p.x * 1.2, p.y + 1.12)));
+  rgb = mix(rgb, vec3(1.0), 0.35 * (1.0 - y)) * (turned < 0.0 ? 0.78 : 1.0);
+  rgb = mix(rgb, rgb * vec3(0.95, 0.62, 0.74), smoothstep(0.45, 1.0, y) * 0.8 + 0.25 * smoothstep(0.09, 0.0, abs(p.x)) * y);
+  return vec4(rgb, clamp(0.5 - d * abs(turned) / px, 0.0, 1.0));
+}
+
+vec4 streak(vec2 p, float px, vec3 rgb) {
+  // The head ends a little before the square does, so that it can be round.
+  float t = clamp((1.0 - p.y) / 1.8, 0.0, 1.0);
+  float wide = v_extra.z * (0.15 + 0.85 * t * t) * 2.0;
+  float d = length(vec2(p.x, max(0.0, -p.y - 0.8 + wide))) - wide;
+  float line = clamp(0.5 - d / px, 0.0, 1.0) * min(1.0, 2.0 * wide / px);
+  float halo = exp(-abs(p.x) * 7.0) * 0.35;
+  return vec4(mix(rgb, vec3(1.0), 0.75 * smoothstep(0.7, 1.0, t)), (line + halo * (1.0 - line)) * t * t * smoothstep(1.0, 0.82, -p.y));
+}
+
+vec4 arcs(vec2 p, float px, vec3 rgb) {
+  float seed = v_extra.w, start = v_extra.y, n = v_extra.x;
+  float r = length(p);
+  // Most of the square is empty: inside the note and in the corners.
+  if (r < start || r > 1.0) return vec4(0.0);
+  float turn = (atan(p.x, -p.y) / 6.2831853 + 0.5) * n + hash(seed);
+  float i = mod(floor(turn), n) + seed * 7.0;
+  float reach = mix(0.72, 1.0, hash(i + 0.5));
+  float along = (r - start) / (reach - start);
+  if (along > 1.0) return vec4(0.0);
+  float free = smoothstep(0.0, 0.25, along);
+  float way = (zigzag(r * 8.0, i) * 0.34 + zigzag(r * 21.0, i + 5.0) * 0.12) * free;
+  float off = (fract(turn) - 0.5 - 0.3 * (hash(i + 9.0) - 0.5)) * 6.2831853 / n * r;
+  float d = abs(off - way * 0.8);
+  // A branch that leaves halfway.
+  float fork = along - 0.45;
+  float branch = fork > 0.0 ? abs(off - way * 0.8 - fork * (hash(i + 3.0) > 0.5 ? 0.34 : -0.34) - zigzag(r * 17.0, i + 11.0) * 0.08) : 1.0;
+  float wide = v_extra.z * (1.0 - 0.6 * along);
+  // The distance is measured across; on the slopes of the zigzag the line is nearer than that.
+  float core = clamp(0.5 - (d * 0.75 - wide) / px, 0.0, 1.0) * min(1.0, 2.0 * wide / px);
+  float thin = clamp(0.5 - (branch * 0.75 - wide * 0.6) / px, 0.0, 1.0) * min(1.0, 1.2 * wide / px) * 0.8 * (1.0 - fork);
+  core = max(core, thin);
+  float halo = 0.42 * exp(-min(d, branch * 1.5) * 15.0);
+  return vec4(mix(rgb, vec3(1.0), core * 0.85), (core + halo * (1.0 - core)) * (1.0 - along * along) * smoothstep(1.0, 0.85, r));
+}
+
+vec4 sparkle(vec2 p, float px, vec3 rgb) {
+  if (v_kind > 10.5) return arcs(p, px, rgb);
+  float c = cos(v_extra.w), s = sin(v_extra.w);
+  p = vec2(c * p.x + s * p.y, c * p.y - s * p.x);
+  return v_kind < 9.5 ? petal(p, px, rgb) : streak(p, px, rgb);
+}`;
+
 export const FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D u_atlas;
@@ -151,6 +225,7 @@ out vec4 o_color;
 float thin(float halfWidth, float px) { return min(1.0, 2.0 * halfWidth / (0.5 * px + halfWidth)); }
 
 ${SHAPES}
+${SPARKLES}
 void main() {
   vec3 rgb = v_color.rgb;
   float a = v_color.a * u_fade;
@@ -170,6 +245,11 @@ void main() {
       d = shape(v_pos, v_half.x, r);
       unit = max(px.x, 1e-4);
       if (v_extra.w > 0.0) rgb = facets(rgb, v_pos, d / v_half.x, unit);
+    } else if (v_kind > 8.5) {
+      vec4 lit = sparkle(v_pos / v_half.x, max(px.x / v_half.x, 1e-4), rgb);
+      a *= lit.a;
+      o_color = vec4(lit.rgb * a, a * (1.0 - v_shape.w));
+      return;
     } else if (v_kind > 7.5) {
       rgb = picture(rgb, v_pos / (2.0 * v_half) + 0.5, dx / (2.0 * v_half), dy / (2.0 * v_half));
     }

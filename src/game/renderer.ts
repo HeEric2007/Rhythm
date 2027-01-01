@@ -1,9 +1,11 @@
-import type { BackgroundId, Judgement, SkinId, StageColors, StageShape } from '../types.ts';
+import type { BackgroundId, EffectId, Judgement, SkinId, StageColors, StageShape } from '../types.ts';
 import { GlyphAtlas, Glyph } from './atlas.ts';
 import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
 import { HIT_WINDOW, RANKS, WINDOWS } from './judge.ts';
 import { SCENES } from './backdrops.ts';
+import { AGE, BURST_POWER, BURSTS, EFFECT, life, POWER, TIME } from './effects.ts';
+import type { Effect, EffectStage } from './effects.ts';
 import { drawFeverEdges, drawGap, drawHealth } from './hud.ts';
 import { layoutStage, NO_INSETS } from './layout.ts';
 import { DEFAULT_SHAPE, sameShape } from '../store/layout.ts';
@@ -25,12 +27,10 @@ const BUFFERS = 3;
 const BEAM_MS = 120;
 const POP_MS = 110;
 const BURST_MS = 340;
-const BURSTS = 24;
 const WORD_MS = 620;
 const TICKS = 32;
 const TICK_MS = 3500;
 const SPARKS = [16, 9, 4, 0, 0];
-const BURST_POWER = [1, 0.8, 0.5, 0.3, 0];
 /** Directions of the sparks, up and outwards; a fixed table instead of random numbers. */
 const SPARK_X = [-0.92, 0.88, -0.5, 0.56, -0.16, 0.22, 0.74, -0.7, -0.34, 0.4, 1.1, -1.15, 0.05, -0.62, 0.95, -0.08];
 const SPARK_Y = [0.42, 0.5, 0.86, 0.8, 1, 0.94, 0.3, 0.66, 1.25, 1.12, 0.6, 0.52, 1.4, 1.05, 0.84, 0.72];
@@ -52,7 +52,7 @@ interface Program {
  * draw call. Drawing code writes straight into the instance array and passes only integers between functions,
  * because boxed doubles would be garbage.
  */
-export class StageRenderer {
+export class StageRenderer implements EffectStage {
   // What to show; written by the session, read by render().
   score = 0;
   accuracy = 1;
@@ -99,6 +99,9 @@ export class StageRenderer {
   /** The player's own picture on the notes, and whether it takes the color of the lane. */
   private picture: HTMLCanvasElement | null = null;
   private tint = true;
+  private effect: EffectId = 'sparks';
+  /** Null for the sparks, which are drawn here, and for none. */
+  private drawn: Effect | null = null;
   private background: BackgroundId = 'concert';
   /** The player's own picture behind the stage, and how much it is darkened. */
   private backdrop: HTMLCanvasElement | null = null;
@@ -123,8 +126,8 @@ export class StageRenderer {
   private readonly laneDown = new Uint8Array(4);
   private readonly laneUpAt = new Float64Array(4).fill(-1e9);
   private readonly burstAt = new Float64Array(BURSTS).fill(-1e9);
-  private readonly burstLane = new Uint8Array(BURSTS);
-  private readonly burstKind = new Uint8Array(BURSTS);
+  readonly burstLane = new Uint8Array(BURSTS);
+  readonly burstKind = new Uint8Array(BURSTS);
   private burstHead = 0;
   private readonly tickAt = new Float64Array(TICKS).fill(-1e9);
   private readonly tickError = new Float32Array(TICKS);
@@ -247,6 +250,11 @@ export class StageRenderer {
     this.skin = skin;
     this.shape = SKIN_SHAPES[skin];
     this.tint = tint;
+  }
+
+  setEffect(effect: EffectId): void {
+    this.effect = effect;
+    this.drawn = effect === 'sparks' || effect === 'none' ? null : EFFECT[effect];
   }
 
   /** For the `image` skin. Until there is one, its notes are plain circles. */
@@ -529,7 +537,7 @@ export class StageRenderer {
    * The shape of a note in `lane`, facing the player, `size` wide, its middle on the highway at `y`.
    * A stroke of 0 fills it.
    */
-  private cut(lane: number, color: number, x: number, y: number, size: number, stroke: number, alpha: number): number {
+  cut(lane: number, color: number, x: number, y: number, size: number, stroke: number, alpha: number): number {
     const { buf: b, shape } = this;
     const o = this.quad(color, Space.Upright);
     const height = size * shape.height;
@@ -638,11 +646,16 @@ export class StageRenderer {
       if (!lost) this.cut(lane, pictured && !this.tint ? C.Lane + lane : C.Rim, x, y, noteW, rim, alpha);
     }
 
-    if (this.reducedMotion || !deep) return;
+    if (this.reducedMotion || this.effect === 'none' || (!deep && !this.drawn)) return;
+    life[TIME] = now / 1000;
     // A held note keeps throwing light.
     for (i = this.firstNote; i < last; i++) {
       if (state[i] !== NoteState.Holding) continue;
       const lane = lanes[i];
+      if (this.drawn) {
+        this.drawn.held(this, lane);
+        continue;
+      }
       for (let k = 0; k < HOLD_SPARKS; k++) {
         const life = (now / 420 + k / HOLD_SPARKS + lane * 0.13) % 1;
         const v = (k * 5 + lane * 3 + Math.floor(now / 420 + k / HOLD_SPARKS + lane * 0.13)) & 15;
@@ -694,6 +707,11 @@ export class StageRenderer {
     const { scale: s, noteW, receptor } = l;
     const deep = l.focal > 0;
     const calm = this.reducedMotion;
+    if (this.effect === 'none') return;
+    if (this.drawn && !calm) {
+      this.drawEffect(this.drawn, now);
+      return;
+    }
     for (let k = 0; k < BURSTS; k++) {
       const age = Math.max(0, now - this.burstAt[k]) / BURST_MS;
       if (age >= 1) continue;
@@ -718,6 +736,17 @@ export class StageRenderer {
         const v = (k * 3 + i) & 15;
         this.drawSpark(i % 3 === 0 ? C.White : color, x + noteW / 2, SPARK_X[v], SPARK_Y[v], age, deep ? power * 0.8 : 0.5);
       }
+    }
+  }
+
+  private drawEffect(effect: Effect, now: number): void {
+    for (let k = 0; k < BURSTS; k++) {
+      const age = Math.max(0, now - this.burstAt[k]);
+      if (age >= effect.ms) continue;
+      life[AGE] = age / effect.ms;
+      life[POWER] = BURST_POWER[this.burstKind[k]];
+      life[TIME] = age / 1000;
+      effect.hit(this, k);
     }
   }
 

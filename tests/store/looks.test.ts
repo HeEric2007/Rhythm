@@ -34,6 +34,15 @@ describe('note skins', () => {
   });
 });
 
+describe('hit effects', () => {
+  it('are sparks while the chosen one is locked', () => {
+    const settings = { ...DEFAULT_SETTINGS, effect: 'petals' as const };
+    expect(unlocked(settings)).toBe(settings);
+    lock('petals');
+    expect(unlocked(settings)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
 describe('backgrounds', () => {
   it('have the parts they need', () => {
     for (const id of BACKGROUNDS) {

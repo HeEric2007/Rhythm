@@ -53,6 +53,9 @@ The systems decide proportion and behaviour. The look comes from the game.
   under the notes. A flat view with constant speed is one switch away.
 - **The camera may move, the beat may not.** At every angle, note size and lane width the receptors are the
   plane where the picture is true to scale, so a note takes the same time and lands on the same spot.
+- **A hit may be loud, the next note may not suffer.** Effects stay around the targets and are over within a
+  second. They come from a fixed pool, so a fast passage replaces the oldest instead of piling up.
+  With reduced motion every one of them is the same short glow.
 - **Other shapes keep that promise.** Every note skin is as wide as the circle, has its middle on the
   beat and meets a target of its own outline. Shapes are exact distance fields in the same draw call,
   so rims stay even and edges sharp at any size.

@@ -1,4 +1,4 @@
-import type { BackgroundId, SkinId } from '../types.ts';
+import type { BackgroundId, EffectId, SkinId } from '../types.ts';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -36,6 +36,21 @@ export function skinIcon(skin: SkinId): SVGSVGElement {
   if (skin === 'image') paths.push(...[0, 25].map((x) => ({ ...paths[0], d: HILLS, transform: `translate(${x} 0)`, fill: 'var(--ground)', stroke: 'none' })));
   return svg(49, 24, paths);
 }
+
+const RING = 'M24 9a8 8 0 0 1 0 16a8 8 0 0 1 0-16z';
+const line = (d: string, lane: number, width = '2') => ({ d, fill: 'none', stroke: `var(--lane-${lane})`, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+const PETAL = 'M0 5C-4 2-4-2.500-1-5L0-3.800L1-5C4-2.500 4 2 0 5z';
+const petalAt = (transform: string) => ({ d: PETAL, transform, fill: '#f8a8c4' });
+const MARKS: Record<EffectId, readonly (Record<string, string> & { d: string })[]> = {
+  sparks: [line('M24 4.500v.010M15 6.500v.010M33 6.500v.010M9.500 12v.010M38.500 12v.010M19 1.500v.010M30 2v.010M11 19v.010M37 20v.010', 1, '3'), line(RING, 0)],
+  ripples: [line('M24 2.500a14.500 14.500 0 0 1 0 29a14.500 14.500 0 0 1 0-29z', 0, '1'), line('M24 5.500a11.500 11.500 0 0 1 0 23a11.500 11.500 0 0 1 0-23z', 1, '1.5'), line(RING, 0)],
+  fireworks: [line('M24 6V1M18.500 7.200L16 2M29.500 7.200L32 2M14 11L8.500 7.500M34 11l5.500-3.500M12.500 17H6M35.500 17H42', 1), line(RING, 0)],
+  none: [line(RING, 0)],
+  petals: [line(RING, 0), petalAt('translate(12 8) rotate(-35)'), petalAt('translate(35 7) rotate(40) scale(1.1)'), petalAt('translate(24 9) rotate(100) scale(.9)'), petalAt('translate(40 20) rotate(-20) scale(.8)'), petalAt('translate(8 22) rotate(60) scale(.8)')],
+  lightning: [line('M23 9l2.500-3.500l-3-1L25 1M31.500 13l4-.500l-.500-4l5-2.500M16.500 13l-3.500-1.500l-.500-3.500L8 7M30 23l3 1.500l.500 3.500l4 1.500M18 23l-3 1.500V28l-4.500 1', 1, '1.7'), line(RING, 0)],
+};
+
+export const effectIcon = (id: EffectId): SVGSVGElement => svg(48, 32, MARKS[id]);
 
 const sky = (fill: string) => ({ d: 'M0 0h64v36H0z', fill });
 const SCENES: Record<BackgroundId, readonly (Record<string, string> & { d: string })[]> = {

@@ -1,13 +1,14 @@
-import { BACKGROUND_NAME, SKIN_NAME } from '../store/looks.ts';
+import { reducedMotion } from '../app/nav.ts';
+import { BACKGROUND_NAME, EFFECT_NAME, SKIN_NAME } from '../store/looks.ts';
 import { DEFAULT_SHAPE, SHAPE_RANGE } from '../store/layout.ts';
 import { importPicture, ownPicture } from '../store/pictures.ts';
 import { getSettings, updateSettings } from '../store/settings.ts';
 import { lockReason } from '../store/unlocks.ts';
-import { BACKGROUNDS, SKINS, type Settings, type StageShape } from '../types.ts';
+import { BACKGROUNDS, EFFECTS, SKINS, type Settings, type StageShape } from '../types.ts';
 import { cards, filePicker } from '../ui/cards.ts';
 import { button, choice, slider, toggle } from '../ui/controls.ts';
 import { h } from '../ui/dom.ts';
-import { backgroundIcon, skinIcon } from '../ui/icons.ts';
+import { backgroundIcon, effectIcon, skinIcon } from '../ui/icons.ts';
 import { tabs, type Tab } from '../ui/tabs.ts';
 import { colorControls } from './colors.ts';
 import { stagePreview } from './preview.ts';
@@ -25,7 +26,7 @@ export function lookTab(): Tab {
       const preview = stagePreview();
       const parts: Tab[] = [
         { id: 'colors', label: 'Colors', panel: () => [colorControls()] },
-        { id: 'notes', label: 'Notes', panel: () => [skinControls()] },
+        { id: 'notes', label: 'Notes', panel: () => [h('div', { class: 'stack-40' }, skinControls(), effectControls())] },
         { id: 'stage', label: 'Stage', panel: () => [stageControls()] },
         { id: 'layout', label: 'Layout', panel: () => [layoutControls()] },
       ];
@@ -75,6 +76,18 @@ function skinControls(): HTMLElement {
     h('p', { class: 'hint' }, 'The middle of your picture becomes the note. It stays on this device.'),
   );
   return heading('Shape', shapes.el, own);
+}
+
+function effectControls(): HTMLElement {
+  const effects = cards({
+    label: 'When you hit a note',
+    class: 'effects',
+    cards: EFFECTS.map((id) => ({ value: id, label: EFFECT_NAME[id], icon: effectIcon(id), locked: lockReason('effect', id) })),
+    value: getSettings().effect,
+    onPick: (effect) => updateSettings({ effect }),
+  });
+  const calm = h('p', { class: 'hint', hidden: !reducedMotion() }, 'With less motion every effect is a short, calm glow.');
+  return heading('Hit effect', effects.el, calm);
 }
 
 function stageControls(): HTMLElement {

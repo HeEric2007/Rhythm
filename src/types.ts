@@ -70,6 +70,10 @@ export type HitSoundId = (typeof HIT_SOUNDS)[number];
 export const BACKGROUNDS = ['concert', 'space', 'city', 'plain', 'image'] as const;
 export type BackgroundId = (typeof BACKGROUNDS)[number];
 
+/** What a hit looks like. */
+export const EFFECTS = ['sparks', 'ripples', 'fireworks', 'none', 'petals', 'lightning'] as const;
+export type EffectId = (typeof EFFECTS)[number];
+
 /** Shapes of the notes. `image` is the player's own picture, cut to a circle. */
 export const SKINS = ['circle', 'bar', 'diamond', 'arrow', 'image', 'star', 'hex'] as const;
 export type SkinId = (typeof SKINS)[number];
@@ -161,6 +165,7 @@ export interface Settings {
   skinTint: boolean;
   hitSound: HitSoundId;
   layout: StageShape;
+  effect: EffectId;
   background: BackgroundId;
   /** 0 to 1; how much the player's own picture is darkened. */
   backgroundDim: number;

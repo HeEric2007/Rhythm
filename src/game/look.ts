@@ -17,6 +17,7 @@ export function applyLook(renderer: StageRenderer, settings: Look, redraw: () =>
   renderer.setLight(look.stageLight);
   renderer.setShape(practice ? besidePanel(look.layout) : look.layout);
   renderer.setSkin(look.skin, look.skinTint);
+  renderer.setEffect(look.effect);
   renderer.setBackground(look.background, look.backgroundDim);
   if (look.background === 'image') {
     void ownPicture('background').then((picture) => {
