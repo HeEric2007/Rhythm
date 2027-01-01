@@ -1,5 +1,6 @@
 import { ChartData } from '../game/chart-data.ts';
 import { chartFor } from '../game/mode.ts';
+import { recordDaily, type DailyOutcome } from '../store/daily.ts';
 import { recordRun, type Played, type Progress } from '../store/progress.ts';
 import { recordResult } from '../store/scores.ts';
 import type { PlayResult } from '../types.ts';
@@ -11,6 +12,8 @@ export interface Outcome {
   previous: PlayResult | null;
   /** null when this kind of run earns nothing. */
   progress: { before: Progress; after: Progress } | null;
+  /** Only for a run of the daily challenge. */
+  daily: DailyOutcome | null;
 }
 
 /** What is known about a run once it is over, or null when it was not played by hand to the end. */
@@ -31,8 +34,9 @@ export function settle(song: Song, result: PlayResult, run: Run): Outcome {
   const known = settled.get(result);
   if (known) return known;
   const played = playedBy(song, result, run);
-  const progress = played && recordRun(played);
-  const outcome = { ...recordResult(result), progress };
+  const daily = played && run.daily ? recordDaily(run.daily, result) : null;
+  const progress = played && recordRun({ ...played, daily: daily?.completed });
+  const outcome = { ...recordResult(result), progress, daily };
   settled.set(result, outcome);
   return outcome;
 }

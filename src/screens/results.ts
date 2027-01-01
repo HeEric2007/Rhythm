@@ -22,7 +22,7 @@ const median = (xs: number[]): number => {
 };
 
 export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Screen {
-  const { isBest, previous, progress } = settle(song, result, run);
+  const { isBest, previous, progress, daily } = settle(song, result, run);
   const total = Math.max(1, result.counts.reduce((a, b) => a + b, 0));
   const again = (): void => go(playScreen(song, result.difficulty, run));
   const back = (): void => go(songScreen(song, result.difficulty));
@@ -35,13 +35,14 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
     : previous && isBest ? `${number(result.score - previous.score)} more than your last best`
     : previous && !isBest ? `Your best is ${number(previous.score)}` : null;
 
+  const unfinished = daily && !daily.done ? 'Get a C or better to complete the daily challenge' : null;
   const next = RANKS.findIndex((r) => result.score < r);
   const toNext = next < 0 ? null : `${number(RANKS[next] - result.score)} points short of ${GRADES[next + 1]}`;
 
   const el = h(
     'main',
     { class: 'results' },
-    h('header', { class: 'results-head' }, h('b', null, song.meta.title), h('span', { class: 'muted' }, [DIFFICULTY_NAME[result.difficulty], ...(result.mode ? modeLabels(result.mode) : [])].join(', '))),
+    h('header', { class: 'results-head' }, h('b', null, song.meta.title), h('span', { class: 'muted' }, [run.daily ? 'Daily challenge' : null, DIFFICULTY_NAME[result.difficulty], ...(result.mode ? modeLabels(result.mode) : [])].filter(Boolean).join(', '))),
     h(
       'section',
       { class: 'results-hero' },
@@ -52,10 +53,11 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
         score,
         h('p', { class: 'results-line num' }, `${percent(result.accuracy)} accuracy, ${result.maxCombo}× best combo`),
         toNext ? h('p', { class: 'num' }, toNext) : null,
+        unfinished ? h('p', null, unfinished) : null,
         verdict || compare ? h('p', { class: 'muted num' }, verdict ? h('b', { class: 'verdict' }, verdict) : null, verdict && compare ? '. ' : null, compare) : null,
       ),
     ),
-    progress && earnedStrip(progress),
+    progress && earnedStrip(progress, daily),
     h(
       'div',
       { class: 'results-panes' },

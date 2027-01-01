@@ -6,7 +6,8 @@ import { GameSession } from '../game/session.ts';
 import { levelAt } from '../game/xp.ts';
 import { listTracks, removeTrack } from '../store/library.ts';
 import { getProgress } from '../store/progress.ts';
-import { bestFor } from '../store/scores.ts';
+import { dailyFor, untilMidnight } from '../store/daily.ts';
+import { bestFor, recentResults } from '../store/scores.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
 import { parseVideoId } from '../store/youtube.ts';
 import { DIFFICULTIES, type PlayResult } from '../types.ts';
@@ -14,6 +15,8 @@ import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
 import { h, time } from '../ui/dom.ts';
 import { downloadLink, installScreen, PLATFORM_NAME } from './install.ts';
+import { dailyCard } from './daily.ts';
+import { playScreen } from './play.ts';
 import { profileScreen } from './profile.ts';
 import { openSettings } from './settings.ts';
 import { songScreen } from './song.ts';
@@ -99,7 +102,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     fill.style.transform = `scaleX(${before + shares[at] * (ratio ?? 0.3)})`;
   };
 
-  async function load(source: Source): Promise<void> {
+  async function load(source: Source, next: (song: Song) => Screen = songScreen): Promise<void> {
     loading?.abort();
     const mine = (loading = new AbortController());
     clearError();
@@ -115,11 +118,26 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     if (loading !== mine) return;
     loading = null;
     if (!alive) return;
-    if (song) return go(songScreen(song));
+    if (song) return go(next(song));
     progress.hidden = true;
     form.hidden = false;
     if (!ON_SITE) input.focus();
   }
+
+  const daily = h('section', { 'aria-label': 'Daily challenge', hidden: true });
+  let midnight = 0;
+  async function showDaily(): Promise<void> {
+    const songs = (await listTracks()).map((t) => t.meta).filter((m) => m.id !== 'demo');
+    if (!alive) return;
+    const today = dailyFor(songs, recentResults());
+    const source: Source = today.trackId === 'demo' ? { kind: 'demo' } : { kind: 'saved', id: today.trackId };
+    daily.replaceChildren(dailyCard(today, () => void load(source, (song) => playScreen(song, today.difficulty, { mode: today.mode, daily: today.day }))));
+    daily.hidden = false;
+    clearTimeout(midnight);
+    midnight = window.setTimeout(showDaily, untilMidnight(new Date()) + 100);
+  }
+  // A computer that slept through midnight wakes up with yesterday's timer.
+  const onWake = (): void => void (document.hidden || showDaily());
 
   const library = h('section', { class: 'library stack-12', 'aria-labelledby': 'library-title', hidden: true });
 
@@ -146,7 +164,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
             ),
             h(
               'button',
-              { type: 'button', class: 'track-remove', 'aria-label': `Remove ${meta.title}`, onClick: async () => { await removeTrack(meta.id); void showLibrary(); } },
+              { type: 'button', class: 'track-remove', 'aria-label': `Remove ${meta.title}`, onClick: async () => { await removeTrack(meta.id); void showLibrary(); void showDaily(); } },
               '×',
             ),
           );
@@ -189,6 +207,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
         h('div', { class: 'stack-16' }, h('h1', null, 'Play any song'), h('p', { class: 'lede' }, ON_SITE ? 'Get the app, paste a YouTube link, and its beats become a four-lane chart. Or try it right here first.' : 'Paste a YouTube link. Its beats become a four-lane chart in four difficulties.'), notice),
         form,
         progress,
+        daily,
         library,
       ),
   );
@@ -218,6 +237,8 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       if (initial?.source) void load(initial.source);
       else if (!ON_SITE && matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
       void showLibrary();
+      void showDaily();
+      document.addEventListener('visibilitychange', onWake);
       if (IN_APP) void showUpdate();
       const beatmap = await demoBeatmap();
       if (!alive) return;
@@ -232,6 +253,8 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
     leave() {
       alive = false;
       loading?.abort();
+      clearTimeout(midnight);
+      document.removeEventListener('visibilitychange', onWake);
       watch.disconnect();
       stopListening();
       session?.destroy();

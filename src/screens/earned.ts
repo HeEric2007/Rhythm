@@ -4,12 +4,14 @@ import { earnedBetween } from '../store/achievements.ts';
 import { KIND_NAME, unlockedBetween } from '../store/unlocks.ts';
 import { h, number } from '../ui/dom.ts';
 import { levelBar } from '../ui/level.ts';
+import { streakText } from './daily.ts';
 
 /** What a run was worth, in one quiet row under the score. */
-export function earnedStrip({ before, after }: NonNullable<Outcome['progress']>): HTMLElement {
+export function earnedStrip({ before, after }: NonNullable<Outcome['progress']>, daily: Outcome['daily']): HTMLElement {
   const { level } = levelAt(after.xp);
   const up = level > levelAt(before.xp).level;
   const news = [
+    ...(daily?.completed ? [{ kind: 'Daily challenge done', name: streakText(daily.streak) }] : []),
     ...unlockedBetween(before, after).map(({ kind, name }) => ({ kind: `${KIND_NAME[kind]} unlocked`, name })),
     ...earnedBetween(before, after).map(({ name }) => ({ kind: 'Achievement', name })),
   ];
