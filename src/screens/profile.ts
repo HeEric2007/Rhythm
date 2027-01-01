@@ -3,6 +3,7 @@ import { GRADES } from '../game/judge.ts';
 import { levelAt } from '../game/xp.ts';
 import { ACHIEVEMENTS, isEarned } from '../store/achievements.ts';
 import { getProgress, type Progress } from '../store/progress.ts';
+import { KIND_NAME, needOf, UNLOCKS } from '../store/unlocks.ts';
 import { button } from '../ui/controls.ts';
 import { h, number } from '../ui/dom.ts';
 import { levelBar } from '../ui/level.ts';
@@ -39,6 +40,7 @@ export function profileScreen(): Screen {
       ),
       chart && h('section', { class: 'stack-16', 'aria-labelledby': 'accuracy-title' }, h('h2', { id: 'accuracy-title' }, 'Accuracy'), chart.el, h('p', { class: 'hint' }, `Your last ${p.history.length === 1 ? 'run' : `${p.history.length} runs`}. Runs made easier and changed charts are left out, as in grades and combo.`)),
     ),
+    unlocks(p),
     achievements(p),
   );
 
@@ -56,6 +58,22 @@ export function profileScreen(): Screen {
       chart?.destroy();
     },
   };
+}
+
+function unlocks(p: Progress): HTMLElement {
+  return h(
+    'section',
+    { class: 'stack-16', 'aria-labelledby': 'unlocks-title' },
+    h('div', { class: 'row' }, h('h2', { id: 'unlocks-title' }, 'Unlocks'), h('p', { class: 'muted num' }, `${UNLOCKS.filter((u) => !needOf(u, p)).length} of ${UNLOCKS.length}`)),
+    h(
+      'ul',
+      { class: 'achievements' },
+      UNLOCKS.map((u) => {
+        const need = needOf(u, p);
+        return h('li', { 'data-earned': !need }, h('b', null, u.name), h('span', { class: 'muted' }, need ? `${KIND_NAME[u.kind]}. ${need}.` : `${KIND_NAME[u.kind]}. Choose it in the settings.`), need ? null : h('span', { class: 'achievement-done' }, 'Yours'));
+      }),
+    ),
+  );
 }
 
 function achievements(p: Progress): HTMLElement {
