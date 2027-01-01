@@ -1,3 +1,4 @@
+import type { SpawnOptions } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
@@ -9,6 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrackEvent } from '../../src/types.ts';
 import { createApi } from '../../server/api.ts';
 import type { Api, ApiOptions } from '../../server/api.ts';
+
+// Windows starts only real programs, not scripts, so there the stand-in for yt-dlp is given to Node.
+vi.mock('node:child_process', async (original) => {
+  const real = await original<typeof import('node:child_process')>();
+  if (process.platform !== 'win32') return real;
+  const spawn = (file: string, args: string[], options: SpawnOptions) =>
+    file.endsWith('.mjs') ? real.spawn(process.execPath, [file, ...args], options) : real.spawn(file, args, options);
+  return { ...real, spawn };
+});
 
 const SONG = 'songAAAAAAA';
 let dir: string;
