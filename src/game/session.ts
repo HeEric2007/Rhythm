@@ -184,7 +184,7 @@ export class GameSession implements JudgeSink {
     this.hits = replay ? judgeReplay(chart, replay).hits : { times: this.data.times, lanes: this.data.lanes, kinds: new Uint8Array(this.data.count) };
     this.recorder = this.robot || options.section ? null : new Recorder(this.judge, this.data.units);
     this.renderer = new StageRenderer(
-      canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, settings.colors, options.safeArea, settings.view,
+      canvas, this.data, beatmap.beats, beatmap.downbeat, settings.scroll, settings.colors, options.safeArea, settings.view, settings.background,
     );
     applyLook(this.renderer, this.settings, this.redraw, options.section !== undefined);
     if (options.modelWidth) this.renderer.setModel(options.modelWidth);

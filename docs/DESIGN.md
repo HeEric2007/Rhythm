@@ -39,6 +39,10 @@ The systems decide proportion and behaviour. The look comes from the game.
   The only limit is that a bright floor is dimmed, because combo and judgement are light text on it.
 - **One typeface.** Archivo has a width axis: wide and heavy for titles, normal for reading.
 - **The game is the hero image.** The home screen runs the real engine playing a real chart.
+- **The start is the first song.** While the game is being built, notes land on four targets above the name,
+  one on every beat. It is part of the page itself (`index.html`), so it is there with the first paint, and only moves what
+  the compositor can move alone. Once the stage plays and nothing shifts any more, the last note lands, the
+  name flies to its place in the header and the concert shows. It never waits for anything else.
 - **The stage is a concert of the song itself.** The highway leans back in true perspective. The
   song's artwork fills the video wall it comes from, and spotlights and crowd move to the
   detected beats. Songs without artwork get a sunrise whose rays are their own loudness.

@@ -12,6 +12,7 @@ import './styles/online.css';
 import './styles/party.css';
 import { go, mountNav, setMotionOverride } from './app/nav.ts';
 import { ON_SITE } from './app/platform.ts';
+import { drawn, endStart, started } from './app/start.ts';
 import { ONLINE } from './online/api.ts';
 import { sendWaiting } from './online/boards.ts';
 import { publishProfile } from './online/profile.ts';
@@ -44,8 +45,12 @@ function invited(): void {
 }
 window.addEventListener('hashchange', invited);
 
-if (!guide()) go(homeScreen(id ? { source: { kind: 'youtube', id } } : undefined));
-invited();
+// The start screen is on the screen first. Building the game takes a few frames.
+void drawn().then(() => {
+  if (guide()) void document.fonts.ready.then(drawn).then(endStart);
+  else go(homeScreen(id ? { source: { kind: 'youtube', id } } : undefined));
+});
+void started.then(invited);
 // What could not be sent the last time.
 setTimeout(() => {
   void sendWaiting();

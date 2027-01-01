@@ -12,9 +12,9 @@ import { DEFAULT_SHAPE, sameShape } from '../store/layout.ts';
 import { PaceGuard } from './pace.ts';
 import type { Insets, StageLayout, View } from './layout.ts';
 import { C, COLORS, fillColors } from './palette.ts';
-import { Scenery } from './scenery.ts';
+import { Scenery, sceneSources } from './scenery.ts';
 import type { ArtSource } from './scenery.ts';
-import { buildProgram, FLOATS, FRAGMENT, Kind, Space, VERTEX } from './shaders.ts';
+import { buildProgram, compileAhead, FLOATS, FRAGMENT, Kind, Space, VERTEX } from './shaders.ts';
 import { SKIN_SHAPES } from './skins.ts';
 import type { Veil } from './veil.ts';
 
@@ -36,6 +36,17 @@ const SPARK_X = [-0.92, 0.88, -0.5, 0.56, -0.16, 0.22, 0.74, -0.7, -0.34, 0.4, 1
 const SPARK_Y = [0.42, 0.5, 0.86, 0.8, 1, 0.94, 0.3, 0.66, 1.25, 1.12, 0.6, 0.52, 1.4, 1.05, 0.84, 0.72];
 /** Sparks that keep flying while a hold is held. */
 const HOLD_SPARKS = 7;
+const contextOf = (canvas: HTMLCanvasElement): WebGL2RenderingContext | null =>
+  canvas.getContext('webgl2', {
+    alpha: true,
+    antialias: false,
+    desynchronized: true,
+    powerPreference: 'high-performance',
+    premultipliedAlpha: true,
+    depth: false,
+    stencil: false,
+  });
+
 interface Program {
   program: WebGLProgram;
   view: WebGLUniformLocation;
@@ -114,6 +125,8 @@ export class StageRenderer implements EffectStage {
   /** Shared, so that what was learned about the device is kept between songs. */
   private static readonly pace = new PaceGuard();
   private program: Program | null = null;
+  /** The one whose texture has the text. */
+  private written: Program | null = null;
   private frame = 0;
   readonly buf = new Float32Array(CAPACITY * FLOATS);
   private n = 0;
@@ -154,16 +167,9 @@ export class StageRenderer implements EffectStage {
     colors: StageColors,
     safe: Insets = NO_INSETS,
     view: View = 'stage',
+    background: BackgroundId = 'concert',
   ) {
-    const gl = canvas.getContext('webgl2', {
-      alpha: true,
-      antialias: false,
-      desynchronized: true,
-      powerPreference: 'high-performance',
-      premultipliedAlpha: true,
-      depth: false,
-      stencil: false,
-    });
+    const gl = contextOf(canvas);
     if (!gl) throw new Error('This browser has no WebGL 2, which the stage needs.');
     this.canvas = canvas;
     this.gl = gl;
@@ -173,6 +179,7 @@ export class StageRenderer implements EffectStage {
     this.scroll = scroll;
     this.safe = safe;
     this.view = view;
+    this.background = background;
     this.setColors(colors);
     canvas.style.display = 'block';
     canvas.addEventListener('webglcontextlost', this.onLost);
@@ -189,6 +196,12 @@ export class StageRenderer implements EffectStage {
     }
   }
 
+  /** Optional, and before the constructor: with it the page stays responsive while the stage is being built. */
+  static async prepare(canvas: HTMLCanvasElement, background: BackgroundId): Promise<void> {
+    const gl = contextOf(canvas);
+    if (gl) await compileAhead(gl, [[VERTEX, FRAGMENT], ...sceneSources(SCENES[background === 'image' ? 'plain' : background])]);
+  }
+
   destroy(): void {
     this.observer.disconnect();
     this.canvas.removeEventListener('webglcontextlost', this.onLost);
@@ -199,8 +212,9 @@ export class StageRenderer implements EffectStage {
   /** Redraw the text, e.g. once the web font has arrived. */
   refreshAtlas(): void {
     if (this.layout.width < 2 || this.layout.height < 2) return;
-    this.atlas.draw(this.layout);
-    if (!this.program) return;
+    const changed = this.atlas.draw(this.layout);
+    if (!this.program || (!changed && this.program === this.written)) return;
+    this.written = this.program;
     const { gl } = this;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.program.texture);

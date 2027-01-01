@@ -11,7 +11,9 @@ const video = args.find((a) => a.startsWith('--youtube='))?.split('=')[1];
 const out = resolve(import.meta.dirname, 'output');
 mkdirSync(out, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), 'rhythm-app-'));
-const env = { ...process.env, RHYTHM_DATA: data } as Record<string, string>;
+/** Not the port of the real app, which may be running on this computer. */
+const PORT = process.env.RHYTHM_PORT ?? '47639';
+const env = { ...process.env, RHYTHM_DATA: data, RHYTHM_PORT: PORT } as Record<string, string>;
 delete env.ELECTRON_RUN_AS_NODE;
 
 const started = performance.now();
@@ -34,7 +36,7 @@ try {
     node: typeof (globalThis as { process?: unknown }).process,
   }));
   assert.equal(info.health.youtube, true, 'yt-dlp is ready');
-  assert.equal(info.origin, 'http://127.0.0.1:47630');
+  assert.equal(info.origin, `http://127.0.0.1:${PORT}`);
   assert.equal(info.isolated, true);
   assert.equal(info.node, 'undefined', 'the page has no access to the system');
   assert.match(info.app.ytdlp, /^\d{4}\./);

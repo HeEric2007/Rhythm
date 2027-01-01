@@ -272,7 +272,21 @@ void main() {
   o_color = vec4(rgb * a, a * (1.0 - v_shape.w));
 }`;
 
-export function buildProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
+/** Programs that were compiled ahead, until a renderer asks for them. */
+const ahead = new WeakMap<WebGL2RenderingContext, Map<string, WebGLProgram>>();
+
+/** Compiles beside the page instead of holding it up. `buildProgram` with the same sources is then done at once. */
+export async function compileAhead(gl: WebGL2RenderingContext, sources: readonly (readonly [vertex: string, fragment: string])[]): Promise<void> {
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  if (!parallel) return;
+  const programs = new Map(sources.map(([vertex, fragment]) => [vertex + fragment, startProgram(gl, vertex, fragment)]));
+  ahead.set(gl, programs);
+  for (const program of programs.values()) {
+    while (!gl.isContextLost() && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) await new Promise((done) => setTimeout(done, 4));
+  }
+}
+
+function startProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
   const program = gl.createProgram();
   for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
     const shader = gl.createShader(type)!;
@@ -282,6 +296,13 @@ export function buildProgram(gl: WebGL2RenderingContext, vertex: string, fragmen
     gl.deleteShader(shader);
   }
   gl.linkProgram(program);
+  return program;
+}
+
+export function buildProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
+  const early = ahead.get(gl)?.get(vertex + fragment);
+  ahead.get(gl)?.delete(vertex + fragment);
+  const program = early ?? startProgram(gl, vertex, fragment);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
     const log = [gl.getProgramInfoLog(program)];
     for (const shader of gl.getAttachedShaders(program) ?? []) log.push(gl.getShaderInfoLog(shader));

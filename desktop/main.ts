@@ -12,10 +12,10 @@ import { Downloader } from './downloader.ts';
 import { isNewer } from './version.ts';
 
 /** Songs and scores belong to the address of the page, so the port has to stay the same. */
-const PORT = 47630;
+const PORT = Number(process.env.RHYTHM_PORT) || 47630;
 const UPDATE_EVERY_MS = 3 * 3600_000;
 
-// A folder of its own for tests, which must not touch the player's songs.
+// A folder and a port of their own for tests, which must not touch the player's songs.
 if (process.env.RHYTHM_DATA) app.setPath('userData', process.env.RHYTHM_DATA);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -28,12 +28,16 @@ const key = randomUUID();
 let window: BrowserWindow | null = null;
 let newVersion: string | null = null;
 
-const ready = downloader.prepare().catch((error) => console.error('[yt-dlp]', error));
+/** Unpacking is work for the whole disk, so the page comes first. */
+const opened = new Promise<void>((done) => app.once('browser-window-created', (_, { webContents }) => webContents.once('did-stop-loading', () => done())));
+const ready = opened.then(() => downloader.prepare()).catch((error) => console.error('[yt-dlp]', error));
 const api = createApi({ cacheDir: join(data, 'tracks'), rateLimit: Infinity });
 const serveStatic = createStatic(join(root, 'dist'));
 
 const server = createServer((req, res) => {
   setSecurityHeaders(res);
+  // Packing files for a way of a few millimeters only costs time.
+  delete req.headers['accept-encoding'];
   if (req.headers['x-rhythm-key'] !== key) {
     res.writeHead(403).end();
     return;
@@ -43,14 +47,16 @@ const server = createServer((req, res) => {
     res.end(JSON.stringify({ version: app.getVersion(), update: newVersion, ytdlp: downloader.version }));
     return;
   }
-  void ready.then(() =>
+  const handle = (): void =>
     api.handler(req, res, () => {
       serveStatic(req, res).catch((error) => {
         console.error('[static]', error);
         res.destroy();
       });
-    }),
-  );
+    });
+  // Only links need yt-dlp, which has to be unpacked on the first start. The game itself does not wait for it.
+  if (/^\/api\/(tracks|health)\b/.test(req.url ?? '')) void ready.then(handle);
+  else handle();
 });
 
 function listen(port: number): Promise<number> {
@@ -77,11 +83,10 @@ function openWindow(origin: string): void {
     minWidth: 420,
     minHeight: 480,
     title: 'Rhythm',
+    // The color of the start screen, so the window can open before the page is there.
     backgroundColor: '#0d1220',
-    show: false,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   });
-  window.once('ready-to-show', () => window?.show());
   window.on('closed', () => (window = null));
   const { webContents } = window;
   // Links open in the player's browser; the window itself never leaves the game.

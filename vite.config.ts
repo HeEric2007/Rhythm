@@ -29,8 +29,24 @@ function api(): Plugin {
   };
 }
 
+/** The start screen is painted before the style sheet of the game has arrived. */
+const startFirst: Plugin = {
+  name: 'rhythm-start',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html) {
+      const sheets: string[] = [];
+      const rest = html.replace(/\s*<link rel="stylesheet"[^>]*>/g, (link) => {
+        sheets.push(link.trim());
+        return '';
+      });
+      return rest.replace('<div id="app">', `${sheets.join('\n    ')}\n    <div id="app">`);
+    },
+  },
+};
+
 export default defineConfig({
-  plugins: [api()],
+  plugins: [api(), startFirst],
   server: {
     headers: ISOLATION_HEADERS,
     watch: { ignored: ['**/.cache/**', '**/bin/**'] },

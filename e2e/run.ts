@@ -76,6 +76,12 @@ function wav(): Buffer {
 
 async function menus(): Promise<void> {
   const page = await open(1440, 900);
+  await step('the start screen gives way to the game', async () => {
+    await page.locator('#start').waitFor({ state: 'detached', timeout: 4000 });
+    const ms = await page.evaluate(() => performance.now());
+    assert(ms < 4000, `took ${Math.round(ms)} ms`);
+    assert.equal(await page.locator('.home .wordmark').evaluate((el) => getComputedStyle(el).visibility), 'visible');
+  });
   await step('home shows the live stage', async () => {
     await page.waitForTimeout(3500);
     await page.screenshot({ path: `${OUT}home.png` });

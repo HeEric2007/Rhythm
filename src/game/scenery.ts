@@ -435,6 +435,13 @@ export class Scenery {
   }
 }
 
+/** What a scene has to compile. */
+export const sceneSources = (scene: SceneDef): [vertex: string, fragment: string][] => [
+  ...(scene.glow ? [[SCREEN_VERTEX, scene.glow] as [string, string]] : []),
+  [SCREEN_VERTEX, scene.sharp],
+  ...(scene.vertex && scene.fragment ? [[scene.vertex, scene.fragment] as [string, string]] : []),
+];
+
 /** Back row first, so that nearer people cover those behind them. */
 function crowdData(): Float32Array {
   let seed = 7;

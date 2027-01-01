@@ -2,7 +2,10 @@ import { go, reducedMotion, type Screen } from '../app/nav.ts';
 import { IN_APP, ON_SITE, thisComputer } from '../app/platform.ts';
 import { SITE_URL } from '../app/links.ts';
 import { NeedsAudio, openShared } from '../app/shared.ts';
+import { drawn, endStart } from '../app/start.ts';
 import { demoBeatmap, LOAD_STEPS, loadSong, type LoadProgress, type LoadStep, type Song, type Source } from '../app/song.ts';
+import { loadStageFont } from '../game/atlas.ts';
+import { StageRenderer } from '../game/renderer.ts';
 import { ONLINE } from '../online/api.ts';
 import { GameSession } from '../game/session.ts';
 import { levelAt } from '../game/xp.ts';
@@ -263,19 +266,21 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       if (initial?.error) fail(initial.error);
       if (initial?.source) void load(initial.source);
       else if (!ON_SITE && matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
-      void library.refresh();
-      void showDaily();
+      const lists = Promise.allSettled([library.refresh(), showDaily()]);
       document.addEventListener('visibilitychange', onWake);
       if (IN_APP) void showUpdate();
-      const beatmap = await demoBeatmap();
+      const [beatmap] = await Promise.all([demoBeatmap(), StageRenderer.prepare(canvas, getSettings().background), loadStageFont()]);
       if (!alive) return;
       session = new GameSession({
         canvas, touchTarget: stage, beatmap, art: drawCover('demo', beatmap.energy), safeArea: insets(), chart: beatmap.charts.hard, settings: { ...getSettings(), approachMs: 1000, view: 'stage', scroll: 'down', showFps: false },
         trackId: 'demo', autoplay: true, silent: true, loop: true, hud: false, reducedMotion: reducedMotion(), onEnd() {}, onPauseRequest() {},
       });
       stopListening = onSettings((next) => session?.updateSettings(lookOf(next)));
-      void session.start();
       watch.observe(pane);
+      // Nothing moves into place any more once the start screen opens.
+      await Promise.allSettled([lists, session.start()]);
+      await drawn();
+      void endStart();
     },
     leave() {
       alive = false;

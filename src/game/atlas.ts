@@ -35,8 +35,15 @@ export class GlyphAtlas {
   advanceScore = 0;
   advanceAccuracy = 0;
   readonly canvas = document.createElement('canvas');
+  /** What the texture shows now. */
+  private drawn = '';
 
-  draw(layout: StageLayout): void {
+  /** False when there is nothing new: writing every glyph again takes longer than a frame. */
+  draw(layout: StageLayout): boolean {
+    const { comboText, scoreText, accuracyText, wordText, smallText, labelText, bigText } = layout;
+    const key = [document.fonts.check(font(40)), comboText, scoreText, accuracyText, wordText, smallText, labelText, bigText].join();
+    if (key === this.drawn) return false;
+    this.drawn = key;
     const g = this.canvas.getContext('2d', { willReadFrequently: true })!;
     const texts: string[] = [];
     const sizes: number[] = [];
@@ -106,6 +113,7 @@ export class GlyphAtlas {
       this.uv[i * 4 + 2] = (xs[i] + this.w[i]) / limit;
       this.uv[i * 4 + 3] = (ys[i] + this.h[i]) / height;
     }
+    return true;
   }
 }
 
