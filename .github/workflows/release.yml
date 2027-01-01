@@ -12,7 +12,7 @@ jobs:
       matrix:
         include:
           - { os: macos-15, file: Rhythm-Mac.dmg, program: release/mac-universal/Rhythm.app/Contents/MacOS/Rhythm }
-          - { os: windows-2025, file: Rhythm-Windows.exe, program: release/win-unpacked/Rhythm.exe }
+          - { os: windows-2025, file: Rhythm-Windows.exe, program: installed/Rhythm.exe }
     runs-on: ${{ matrix.os }}
     defaults:
       run: { shell: bash }
@@ -23,7 +23,18 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run app:pack
+      # Installs it the way a player does, and tests what was installed.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process release/Rhythm-Windows.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Rhythm.exe | Select-Object -First 1
+          New-Item -ItemType Junction -Path installed -Target $exe.DirectoryName
+          $exe.FullName
       - run: node e2e/app.ts ${{ matrix.program }}
+      # YouTube often refuses build machines, so this one may fail.
+      - run: node e2e/app.ts ${{ matrix.program }} --youtube=vuAkp0ok5uo
+        continue-on-error: true
       # About a fifth smaller than what the packager can make.
       - if: runner.os == 'macOS'
         run: hdiutil convert release/Rhythm-Mac.dmg -format ULMO -o release/small.dmg && mv release/small.dmg release/Rhythm-Mac.dmg
