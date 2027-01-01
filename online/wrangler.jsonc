@@ -6,8 +6,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-15",
   "workers_dev": true,
-  // Without an id, the first deploy creates the database and writes its id here.
-  "d1_databases": [{ "binding": "DB", "database_name": "rhythm", "migrations_dir": "migrations" }],
+  // Somebody with an account of their own takes the id out. The first deploy then creates a database, and `wrangler d1 list` shows its id.
+  "d1_databases": [{ "binding": "DB", "database_name": "rhythm", "database_id": "832d5798-0af2-4698-8577-40ff50386fc3", "migrations_dir": "migrations" }],
   "durable_objects": { "bindings": [{ "name": "PARTY", "class_name": "Party" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Party"] }],
   "vars": { "OEMBED_URL": "https://www.youtube.com/oembed" },

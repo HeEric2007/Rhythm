@@ -1,4 +1,5 @@
-// Plays a song together in real Chrome, against the online server on this computer. Usage: npm run test:party [-- --players=4]
+// Plays a song together in real Chrome, against the online server on this computer, or with --live the real one.
+// Usage: npm run test:party [-- --players=4] [--live]
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -8,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
 import { call, join as signUp } from '../online/test/client.ts';
-import { startServer, TEST_PASS, URL_BASE } from '../online/test/server.ts';
+import { LIVE, startServer, TEST_PASS, URL_BASE } from '../online/test/server.ts';
 import { ACCENTS, PICTURE_IDS } from '../src/online/portraits.ts';
 
 const count = Number(process.argv.find((a) => a.startsWith('--players='))?.slice(10) ?? 2);
@@ -29,7 +30,7 @@ const web = createServer((req, res) => {
 }).listen(0, '127.0.0.1');
 await new Promise((done) => web.once('listening', done));
 const base = `http://127.0.0.1:${(web.address() as AddressInfo).port}/`;
-const stopOnline = await startServer({ TEST_PASS });
+const stopOnline = LIVE ? undefined : await startServer({ TEST_PASS });
 const players = await Promise.all(
   Array.from({ length: count }, async (_, i) => {
     const profile = { name: `Player ${i + 1}`, picture: PICTURE_IDS[i + 1], accent: ACCENTS[i % ACCENTS.length] };
@@ -213,6 +214,8 @@ try {
 } finally {
   await browser.close();
   web.close();
-  await stopOnline();
+  // Nothing of a test stays on the real server.
+  if (LIVE) for (const { account } of players) await call('DELETE', '/me', { as: account });
+  await stopOnline?.();
   rmSync(dist, { recursive: true, force: true });
 }

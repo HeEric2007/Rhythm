@@ -3,9 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ONLINE_URL } from '../../src/app/links.ts';
 
 export const PORT = Number(process.env.ONLINE_PORT ?? 8790);
-export const URL_BASE = `http://127.0.0.1:${PORT}`;
+/** On the real server instead, only for e2e/party.ts. */
+export const LIVE = process.argv.includes('--live');
+export const URL_BASE = LIVE ? ONLINE_URL! : `http://127.0.0.1:${PORT}`;
 /** Stands in for YouTube, on the next port. */
 const YOUTUBE_PORT = PORT + 1;
 /** Goes past the limits for one address, which the tests would reach at once. */

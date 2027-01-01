@@ -21,8 +21,11 @@ npx wrangler login
 npm run online:deploy
 ```
 
-The first time, this creates the database. Put the printed address into `ONLINE_URL` and commit it together with the id that
-Wrangler wrote into `wrangler.jsonc`. Run the same command again after every change; it also brings the database up to date.
+Run it again after every change; it also brings the database up to date. Then `npm run test:party -- --live` plays a party on the real
+server and deletes its test players.
+
+For a server on another account, take `database_id` out of `wrangler.jsonc` first. The first deploy creates a database, `npx wrangler d1 list`
+shows its id, and the printed address belongs in `ONLINE_URL`.
 
 ## Look after it
 
@@ -63,4 +66,5 @@ takes the server 1 to 4 ms to play again, of the 10 ms it may use. The free plan
 Somebody who plays sends two small messages a second, and Cloudflare counts twenty of them as one request: 360 requests per player
 and hour. Four friends who play for two hours without a break use about 3,000 of the 100,000 requests of a day, and with at most
 eight players in a party no single one can use them up. What the server sends is free, and a party sleeps while nobody does
-anything. A party keeps names, scores and the address of the YouTube song until the last player has left, and nothing after that.
+anything. The tighter limit is the time in which parties are awake, which is while somebody plays: about 29 hours a day, for all
+parties together. A party keeps names, scores and the address of the YouTube song until the last player has left, and nothing after that.
