@@ -55,14 +55,16 @@ export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}):
     button('Settings', () => openSettings()),
     button(practice ? 'Stop practice' : 'Quit song', quit, { hint: 'Q' }),
   ]);
-  const failed = sheet('Failed', [h('p', null, 'One miss ends the song with Sudden death.')], [
+  const reason = h('p');
+  const failed = sheet('Failed', [reason], [
     button('Try again', () => restart(), { kind: 'note', hint: 'R' }),
     button('Keep playing', () => playOn()),
     button('Quit song', quit, { hint: 'Q' }),
     h('p', { class: 'hint' }, 'If you keep playing, this run is not recorded.'),
   ]);
 
-  const fail = (): void => {
+  const fail = (why: 'miss' | 'health'): void => {
+    reason.textContent = why === 'miss' ? 'One miss ends the song with Sudden death.' : 'Your health ran out.';
     failed.hidden = false;
     failedAt = performance.now();
     failed.focus();

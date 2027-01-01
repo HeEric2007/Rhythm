@@ -5,6 +5,7 @@ import { button, choice, openDialog, slider, toggle } from '../ui/controls.ts';
 import { h, keyName } from '../ui/dom.ts';
 import { openCalibration } from './calibrate.ts';
 import { colorControls } from './colors.ts';
+import { playSettings } from './play-settings.ts';
 
 const signed = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} ms`;
 const share = (v: number): string => `${Math.round(v * 100)}%`;
@@ -42,6 +43,7 @@ export function openSettings(onClose?: () => void): void {
         }),
         toggle('Show frame rate', s.showFps, (showFps) => updateSettings({ showFps })),
       ),
+      section('Play', ...playSettings(s)),
       section('Colors', colorControls()),
     ],
     { onClose },

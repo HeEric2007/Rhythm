@@ -134,6 +134,8 @@ export interface Settings {
   /** null = follow the OS. */
   reducedMotion: boolean | null;
   showFps: boolean;
+  /** Misses drain a bar, and an empty one ends the run. */
+  health: boolean;
 }
 
 /** Messages on GET /api/tracks/:id/events (server-sent events, JSON data). */

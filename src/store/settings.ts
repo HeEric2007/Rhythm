@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   colors: DEFAULT_COLORS,
   reducedMotion: null,
   showFps: false,
+  health: false,
 });
 
 /** Players set a speed, where 1 is the default; the game works with the time a note is visible. */
@@ -48,6 +49,7 @@ export function sanitizeSettings(raw: unknown, base: Settings = DEFAULT_SETTINGS
     reducedMotion:
       r.reducedMotion === null || typeof r.reducedMotion === 'boolean' ? r.reducedMotion : base.reducedMotion,
     showFps: typeof r.showFps === 'boolean' ? r.showFps : base.showFps,
+    health: typeof r.health === 'boolean' ? r.health : base.health,
   };
 }
 

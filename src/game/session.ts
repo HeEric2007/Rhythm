@@ -8,6 +8,7 @@ import { Autoplay } from './autoplay.ts';
 import { ChartData } from './chart-data.ts';
 import { planCountdown } from './countdown.ts';
 import type { Countdown } from './countdown.ts';
+import { Health } from './health.ts';
 import { LaneInput } from './input.ts';
 import { Judge } from './judge.ts';
 import type { JudgeSink } from './judge.ts';
@@ -68,7 +69,7 @@ export interface GameSessionOptions {
   /** Practice: the section has been played once more, and starts over. */
   onPass?(result: PlayResult): void;
   /** The run is lost: the session has stopped and waits for restart() or playOn(). */
-  onFail?(): void;
+  onFail?(reason: 'miss' | 'health'): void;
   /** The session has paused itself (hidden tab, lost focus, audio interrupted). */
   onPauseRequest(): void;
 }
@@ -123,6 +124,7 @@ export class GameSession implements JudgeSink {
   private fading = false;
   /** One miss ends the run. */
   private fragile = false;
+  private health: Health | null = null;
   private lost = false;
   /** The speed was changed during a pause. */
   private startOver = false;
@@ -214,6 +216,7 @@ export class GameSession implements JudgeSink {
   /** After failing: carry on from here, and never fail again in this run. */
   playOn(): void {
     this.fragile = false;
+    this.health = null;
     this.resume();
   }
 
@@ -325,6 +328,10 @@ export class GameSession implements JudgeSink {
 
   onJudge(judgement: Judgement, lane: number, error: number, tail: boolean): void {
     if (judgement === 4 && this.fragile) this.lost = true;
+    if (this.health) {
+      this.health.judged(judgement);
+      if (this.health.value === 0) this.lost = true;
+    }
     this.renderer.judged(judgement, lane, error, tail, performance.now());
     if (!this.sounds || judgement === 4) return;
     if (tail) this.sounds.tail(lane);
@@ -382,7 +389,7 @@ export class GameSession implements JudgeSink {
     if (this.lost) {
       this.lost = false;
       this.halt(FAIL_FADE_MS);
-      this.options.onFail?.();
+      this.options.onFail?.(this.fragile ? 'miss' : 'health');
       return;
     }
     if (this.engine && !this.fading && !this.options.section && song >= this.endAt - END_FADE_MS * this.rate) {
@@ -398,6 +405,7 @@ export class GameSession implements JudgeSink {
     r.score = this.judge.score;
     r.accuracy = this.judge.accuracy;
     r.combo = this.judge.combo;
+    r.health = this.health ? this.health.value : -1;
     const start = this.options.section?.fromMs ?? 0;
     r.songProgress = Math.min(1, Math.max(0, (song - start) / (this.endAt - start)));
 
@@ -432,7 +440,9 @@ export class GameSession implements JudgeSink {
     this.soundNext = 0;
     this.countdown = null;
     this.fading = false;
-    this.fragile = !this.autoplay && !this.options.section && this.mode.mods.includes('suddendeath');
+    const serious = !this.autoplay && !this.options.section;
+    this.fragile = serious && this.mode.mods.includes('suddendeath');
+    this.health = serious && this.settings.health ? new Health() : null;
     this.lost = false;
     this.startOver = false;
     this.fadeFrom = fade ? performance.now() : -Infinity;

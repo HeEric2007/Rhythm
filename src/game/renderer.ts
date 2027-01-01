@@ -3,6 +3,7 @@ import { GlyphAtlas, Glyph } from './atlas.ts';
 import { NoteState } from './chart-data.ts';
 import type { ChartData } from './chart-data.ts';
 import { HIT_WINDOW, RANKS, WINDOWS } from './judge.ts';
+import { drawHealth } from './hud.ts';
 import { layoutStage, NO_INSETS } from './layout.ts';
 import { PaceGuard } from './pace.ts';
 import type { Insets, StageLayout, View } from './layout.ts';
@@ -62,6 +63,8 @@ export class StageRenderer {
   approachMs = 600;
   hud = true;
   reducedMotion = false;
+  /** 0 to 1; below 0 = there is no health bar. */
+  health = -1;
   /** Hidden and Sudden; null = notes are seen all the way. */
   veil: Veil | null = null;
   layout: StageLayout;
@@ -70,7 +73,7 @@ export class StageRenderer {
 
   private readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
-  private readonly atlas = new GlyphAtlas();
+  readonly atlas = new GlyphAtlas();
   private readonly data: ChartData;
   private readonly beats: Float64Array;
   private readonly downbeat: number;
@@ -88,7 +91,7 @@ export class StageRenderer {
   private static readonly pace = new PaceGuard();
   private program: Program | null = null;
   private frame = 0;
-  private readonly buf = new Float32Array(CAPACITY * FLOATS);
+  readonly buf = new Float32Array(CAPACITY * FLOATS);
   private n = 0;
 
   // Window of notes and beats that can be on screen.
@@ -111,6 +114,7 @@ export class StageRenderer {
   /** -1 early, 1 late, 0 not shown. */
   private side = 0;
   private shownScore = 0;
+  private shownHealth = 1;
   private lastNow = 0;
 
   private readonly observer: ResizeObserver;
@@ -226,6 +230,7 @@ export class StageRenderer {
     this.popAt = -1e9;
     this.wordAt = -1e9;
     this.shownScore = 0;
+    this.shownHealth = 1;
     this.countdown = 0;
   }
 
@@ -284,6 +289,10 @@ export class StageRenderer {
     if (this.hud) {
       this.drawErrorBar(now);
       this.drawScore(now);
+      if (this.health >= 0) {
+        this.shownHealth += (this.health - this.shownHealth) * (this.reducedMotion ? 1 : Math.min(1, Math.max(0, now - this.lastNow) / 90));
+        drawHealth(this, this.layout, Math.round(this.shownHealth * 1000), Math.round(pulse * 1000));
+      }
     }
     this.lastNow = now;
 
@@ -320,7 +329,7 @@ export class StageRenderer {
   // ---------------------------------------------------------------- pieces
 
   /** Reserves an instance with plain defaults and returns its offset. */
-  private quad(color: number, space = 0): number {
+  quad(color: number, space = 0): number {
     if (this.n < CAPACITY) this.n++;
     const o = (this.n - 1) * FLOATS;
     const b = this.buf;
@@ -344,7 +353,7 @@ export class StageRenderer {
   }
 
   /** Reserves a glyph instance; the caller sets position, size and alpha. */
-  private glyph(slot: number, color: number): number {
+  glyph(slot: number, color: number): number {
     const o = this.quad(color);
     const b = this.buf;
     const uv = this.atlas.uv;
