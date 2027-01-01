@@ -45,7 +45,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
     map.show(beatmap.charts[id]);
   }
 
-  const play = (autoplay = false): void => go(playScreen(song, picked, autoplay));
+  const play = (autoplay = false): void => go(playScreen(song, picked, { autoplay }));
   const back = (): void => go(homeScreen());
 
   const keys = h('p', { class: 'muted keys' });

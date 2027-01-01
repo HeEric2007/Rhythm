@@ -1,4 +1,5 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
+import type { Run } from '../app/run.ts';
 import type { Song } from '../app/song.ts';
 import { GRADES, RANKS } from '../game/judge.ts';
 import { recordResult } from '../store/scores.ts';
@@ -19,10 +20,10 @@ const median = (xs: number[]): number => {
   return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : 0;
 };
 
-export function resultsScreen(song: Song, result: PlayResult): Screen {
+export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Screen {
   const { isBest, previous } = recordResult(result);
   const total = Math.max(1, result.counts.reduce((a, b) => a + b, 0));
-  const again = (): void => go(playScreen(song, result.difficulty));
+  const again = (): void => go(playScreen(song, result.difficulty, run));
   const back = (): void => go(songScreen(song, result.difficulty));
 
   const score = h('output', { class: 'score num', 'aria-label': number(result.score) }, number(result.score));

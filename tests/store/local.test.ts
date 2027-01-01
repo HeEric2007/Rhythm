@@ -136,6 +136,14 @@ describe('scores', () => {
     expect(bestFor('demo', 'hard')).toBeNull();
   });
 
+  it('keeps runs that were made easier out of the bests', async () => {
+    const { recordResult, bestFor, recentResults } = await loadScores();
+    const mode = { mods: [], rate: 0.75, seed: 0, tune: null };
+    expect(recordResult(play(900, { mode }))).toEqual({ isBest: false, previous: null });
+    expect(bestFor('yt:aqz-KE-bpKQ', 'hard')).toBeNull();
+    expect(recentResults(1)[0].mode).toEqual(mode);
+  });
+
   it('does not store the errors, and caps the history', async () => {
     const { recordResult, recentResults } = await loadScores();
     for (let i = 1; i <= 60; i++) recordResult(play(i));

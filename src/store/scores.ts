@@ -1,3 +1,4 @@
+import { countsAsBest, sanitizeMode } from '../game/mode.ts';
 import { DIFFICULTIES } from '../types.ts';
 import type { DifficultyId, PlayResult } from '../types.ts';
 import { readJson, writeJson } from './storage.ts';
@@ -16,7 +17,7 @@ interface Store {
 }
 
 const slot = (trackId: string, difficulty: DifficultyId) => `${trackId}|${difficulty}`;
-const restore = (r: StoredResult): PlayResult => ({ ...r, errors: [] });
+const restore = ({ mode, ...r }: StoredResult): PlayResult => ({ ...r, errors: [], ...(mode && { mode: sanitizeMode(mode) }) });
 
 function valid(value: unknown): value is StoredResult {
   const r = value as StoredResult | null;
@@ -42,14 +43,15 @@ function load(): Store {
   return { best, recent: Array.isArray(raw?.recent) ? raw.recent.filter(valid) : [] };
 }
 
-/** Saves a finished play. `previous` is the best before this play. */
+/** Saves a finished play. `previous` is the best before this play. Runs made easier are kept, but never as a best. */
 export function recordResult(result: PlayResult): { isBest: boolean; previous: PlayResult | null } {
   const { errors: _errors, ...stored } = result;
   const store = load();
   const key = slot(result.trackId, result.difficulty);
   const old = store.best[key] ?? null;
   const isBest =
-    !old || result.score > old.score || (result.score === old.score && result.accuracy > old.accuracy);
+    countsAsBest(result.mode) &&
+    (!old || result.score > old.score || (result.score === old.score && result.accuracy > old.accuracy));
 
   if (isBest) store.best[key] = stored;
   store.recent = [stored, ...store.recent].slice(0, MAX_RECENT);

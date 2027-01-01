@@ -59,6 +59,28 @@ export interface TrackMeta {
 export const JUDGEMENTS = ['perfect', 'great', 'good', 'ok', 'miss'] as const;
 export type Judgement = 0 | 1 | 2 | 3 | 4;
 
+export const MODS = ['hidden', 'sudden', 'mirror', 'random', 'nolongs', 'suddendeath'] as const;
+export type ModId = (typeof MODS)[number];
+
+/** Changes to the amounts in a chart: whole steps from -2 (far fewer) to 2 (far more), 0 = as made. */
+export interface ChartTune {
+  notes: number;
+  holds: number;
+  chords: number;
+}
+
+/** Everything that makes a run different from simply playing the chart. */
+export interface PlayMode {
+  /** No duplicates, in the order of MODS. */
+  mods: ModId[];
+  /** Speed of the song itself, 0.5 to 1.5. */
+  rate: number;
+  /** Decides the lanes of the `random` mod, so that a run can be repeated exactly. */
+  seed: number;
+  /** null = the chart as made. */
+  tune: ChartTune | null;
+}
+
 export interface PlayResult {
   trackId: string;
   difficulty: DifficultyId;
@@ -73,6 +95,8 @@ export interface PlayResult {
   fullCombo: boolean;
   grade: Grade;
   playedAt: number;
+  /** Missing when nothing was changed. */
+  mode?: PlayMode;
 }
 
 export type Grade = 'SS' | 'S' | 'A' | 'B' | 'C' | 'D';

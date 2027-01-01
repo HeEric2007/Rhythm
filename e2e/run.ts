@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 
-const PORT = 4391;
+const PORT = Number(process.env.E2E_PORT ?? 4391);
 const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = new URL('./output/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });

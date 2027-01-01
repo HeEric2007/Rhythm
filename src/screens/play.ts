@@ -1,5 +1,7 @@
 import { go, reducedMotion, type Screen } from '../app/nav.ts';
+import type { Run } from '../app/run.ts';
 import { engine, type Song } from '../app/song.ts';
+import { chartFor, isPlain } from '../game/mode.ts';
 import { GameSession } from '../game/session.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
 import type { DifficultyId } from '../types.ts';
@@ -10,8 +12,9 @@ import { resultsScreen } from './results.ts';
 import { openSettings } from './settings.ts';
 import { DIFFICULTY_NAME, songScreen } from './song.ts';
 
-export function playScreen(song: Song, difficulty: DifficultyId, autoplay = false): Screen {
+export function playScreen(song: Song, difficulty: DifficultyId, run: Run = {}): Screen {
   const { meta, beatmap, buffer } = song;
+  const { autoplay = false, mode } = run;
   const settings = getSettings();
   let session: GameSession;
   let paused = false;
@@ -85,9 +88,9 @@ export function playScreen(song: Song, difficulty: DifficultyId, autoplay = fals
       const css = getComputedStyle(document.documentElement);
       const inset = (side: string): number => parseFloat(css.getPropertyValue(`--safe-${side}`)) || 0;
       session = new GameSession({
-        canvas, touchTarget: canvas, engine, buffer, beatmap, chart: beatmap.charts[difficulty], settings, trackId: meta.id, autoplay,
+        canvas, touchTarget: canvas, engine, buffer, beatmap, chart: chartFor(beatmap, difficulty, mode), settings, trackId: meta.id, autoplay,
         reducedMotion: reducedMotion(), safeArea: { top: inset('top'), right: inset('right'), bottom: inset('bottom'), left: inset('left') },
-        onEnd: (result) => (autoplay ? quit() : go(resultsScreen(song, result))),
+        onEnd: (result) => (autoplay ? quit() : go(resultsScreen(song, mode && !isPlain(mode) ? { ...result, mode } : result, run))),
         onPauseRequest: pause,
       });
       void loadArt(meta, beatmap.energy).then((art) => session.setArt(art));
