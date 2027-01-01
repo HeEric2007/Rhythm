@@ -1,10 +1,12 @@
 import { getAccount, goOnline } from '../online/account.ts';
 import { sendPastRuns } from '../online/boards.ts';
 import { cleanName } from '../online/names.ts';
+import { publishProfile } from '../online/profile.ts';
 import type { Account } from '../online/protocol.ts';
 import { getProfile } from '../store/profile.ts';
 import { button, openDialog } from '../ui/controls.ts';
 import { h } from '../ui/dom.ts';
+import { openAccountCode } from './online-profile.ts';
 
 /**
  * The player of this device on the online server. Asks for a name the first time, and says what others will see.
@@ -31,6 +33,7 @@ export function goOnlineFirst(): Promise<Account | null> {
       join.disabled = true;
       try {
         account = await goOnline(chosen);
+        void publishProfile();
         void sendPastRuns();
         dialog.close();
       } catch (err) {
@@ -38,6 +41,12 @@ export function goOnlineFirst(): Promise<Account | null> {
         join.disabled = false;
       }
     };
+
+    const useCode = (): void =>
+      openAccountCode((same) => {
+        account = same;
+        dialog.close();
+      });
 
     const dialog = openDialog(
       'Go online',
@@ -51,10 +60,11 @@ export function goOnlineFirst(): Promise<Account | null> {
             'div',
             { class: 'stack-4' },
             h('h3', null, 'What others see'),
-            h('ul', { class: 'plain-list' }, h('li', null, 'Your name, picture and level'), h('li', null, 'Your best scores on YouTube songs and the demo song')),
+            h('ul', { class: 'plain-list' }, h('li', null, 'Your profile: name, picture, banner, the line about you, and level'), h('li', null, 'Your best scores on YouTube songs and the demo song, and your place in the ranking')),
             h('p', { class: 'hint' }, 'Songs from your own files stay private. There is no email and no password, and you can leave again at any time.'),
           ),
           h('div', { class: 'row' }, join, button('Not now', () => dialog.close(), { kind: 'quiet' })),
+          h('div', { class: 'row' }, button('I have an account code', useCode, { kind: 'quiet' })),
         ),
       ],
       { class: 'dialog-small', onClose: () => resolve(account) },

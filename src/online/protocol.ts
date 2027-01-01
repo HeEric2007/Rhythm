@@ -1,3 +1,5 @@
+import type { DifficultyId } from '../types.ts';
+
 /** What the game and its online server (online/) say to each other. Used by both, so nothing here may need a browser. */
 
 export type OnlineErrorCode = 'bad_request' | 'not_signed_in' | 'not_found' | 'too_fast' | 'too_large' | 'refused' | 'failed';
@@ -62,3 +64,47 @@ export interface Ranking {
   total: number;
   mine: { place: number; rating: number } | null;
 }
+
+/** A best run on a public profile. The server has checked it, and its title comes from YouTube. */
+export interface PublicScore {
+  song: string;
+  title: string;
+  artist: string;
+  difficulty: DifficultyId;
+  stars: number;
+  score: number;
+  accuracy: number;
+  fullCombo: boolean;
+  mods: number;
+  rate: number;
+}
+
+/** GET /players/<id> */
+export interface PublicProfile extends PlayerCard {
+  about: string;
+  /** Like `picture`. */
+  banner: string;
+  rating: number;
+  /** Place in the ranking, null without a rating. */
+  rank: number | null;
+  bests: PublicScore[];
+  /** The player has chosen these scores. */
+  chosen: boolean;
+  /** Pictures and text are hidden because of reports. */
+  hidden: boolean;
+}
+
+/** PUT /me. `own` keeps or waits for an uploaded picture, see PUT /me/picture and /me/banner. */
+export interface ProfileChange {
+  name: string;
+  about: string;
+  accent: string;
+  picture: string;
+  banner: string;
+  level: number;
+  /** `<song>|<difficulty>`, or null for the best ones. */
+  bests: string[] | null;
+}
+
+export const REPORT_REASONS = ['picture', 'words', 'score'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];

@@ -14,13 +14,6 @@ const COMPARED = 4;
 const RATED = 30;
 const FALLOFF = 0.9;
 
-const toText = (bytes: Uint8Array): string => {
-  let text = '';
-  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(text);
-};
-const fromText = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-
 const BETTER = '(b.score > s.score OR (b.score = s.score AND b.at < s.at))';
 /** The list most players are on. Those with charts of the newest kind come first, so that a new kind starts a new list. */
 const MAIN = 'SELECT id, players FROM charts WHERE song = ?1 AND difficulty = ?2 ORDER BY version >= ?3 DESC, players DESC, id LIMIT 1';
@@ -60,7 +53,7 @@ export async function submitRun(request: Request, env: Env, _match: string[], ct
     if (!chart) {
       work.push(
         env.DB.prepare('INSERT OR IGNORE INTO charts (song, difficulty, hash, version, stars, note_count, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .bind(song, difficulty, hash, version, judged.stars, notes.count, toText(notes.bytes)),
+          .bind(song, difficulty, hash, version, judged.stars, notes.count, notes.bytes.toBase64()),
       );
     } else if (version > chart.version) work.push(env.DB.prepare('UPDATE charts SET version = ? WHERE id = ?').bind(version, chart.id));
     // On an old chart everyone gets the stars of the first one, or a few notes would decide the order of equal runs.
@@ -93,7 +86,7 @@ async function alike(env: Env, notes: { count: number; bytes: Uint8Array<ArrayBu
   const { results } = await env.DB.prepare('SELECT id, version, stars, note_count, notes FROM charts WHERE song = ?1 AND difficulty = ?2 AND note_count BETWEEN ?3 * 0.95 AND ?3 / 0.95 ORDER BY players DESC LIMIT ?4')
     .bind(song, difficulty, notes.count, COMPARED)
     .all<{ id: number; version: number; stars: number; note_count: number; notes: string }>();
-  return results.find((c) => sameChart({ count: c.note_count, bytes: fromText(c.notes) }, notes)) ?? null;
+  return results.find((c) => sameChart({ count: c.note_count, bytes: Uint8Array.fromBase64(c.notes) }, notes)) ?? null;
 }
 
 /** GET /boards?song=&difficulty=&version=&me=. Without a secret, so that browsers need not ask for permission first. */

@@ -4,6 +4,7 @@ import { GRADES } from '../game/judge.ts';
 import { levelAt } from '../game/xp.ts';
 import { ACHIEVEMENTS, isEarned } from '../store/achievements.ts';
 import { ONLINE } from '../online/api.ts';
+import type { PublicProfile } from '../online/protocol.ts';
 import { listTracks } from '../store/library.ts';
 import { pictureOf } from '../store/own-pictures.ts';
 import { bestScores, DEFAULT_NAME, getProfile, shownScores } from '../store/profile.ts';
@@ -17,6 +18,8 @@ import { playerHead, scoreTiles } from '../ui/player.ts';
 import { chooseScores, tileOf } from './best-scores.ts';
 import { editProfile } from './edit-profile.ts';
 import { homeScreen } from './home.ts';
+import { onlinePart } from './online-profile.ts';
+import { standing } from './player.ts';
 import { rankingScreen } from './ranking.ts';
 import { openShareProfile } from './share.ts';
 
@@ -32,6 +35,16 @@ export function profileScreen(): Screen {
   const top = h('div', { class: 'profile-top' });
   const bests = h('section', { class: 'stack-16', 'aria-labelledby': 'bests-title' });
   let alive = true;
+  let shownProfile: PublicProfile | null = null;
+  const online = onlinePart((profile) => {
+    const another = profile?.id !== shownProfile?.id;
+    shownProfile = profile;
+    if (!alive) return;
+    paintTop();
+    // An account code can bring another choice of scores.
+    if (another) void paintBests();
+  });
+  const publish = (): void => online?.refresh();
 
   function paintTop(): void {
     const me = getProfile();
@@ -41,6 +54,7 @@ export function profileScreen(): Screen {
         { name: me.name || DEFAULT_NAME, about: me.about, accent: me.accent, picture: pictureOf(me, 'picture'), banner: pictureOf(me, 'banner'), level, share: into / need },
         'h1',
         h('p', { class: 'hint num' }, p.plays ? `Level ${level}, ${number(need - into)} XP to level ${level + 1}` : 'Finish a song to earn your first XP'),
+        shownProfile?.rank ? h('p', { class: 'hint num' }, standing(shownProfile)) : null,
       ),
     );
   }
@@ -57,21 +71,35 @@ export function profileScreen(): Screen {
       const open = id === 'demo' ? () => go(homeScreen({ source: { kind: 'demo' } })) : saved.has(id) ? () => go(homeScreen({ source: { kind: 'saved', id } })) : undefined;
       return tileOf(s, id === 'demo' ? energy : (saved.get(id) ?? []), open);
     });
-    const choose = button('Choose scores', () => chooseScores(all, () => void paintBests()), { kind: 'quiet' });
+    const choose = button(
+      'Choose scores',
+      () =>
+        chooseScores(all, () => {
+          void paintBests();
+          publish();
+        }),
+      { kind: 'quiet' },
+    );
     bests.replaceChildren(
       h('div', { class: 'section-head' }, h('h2', { id: 'bests-title' }, 'Best scores'), all.length ? choose : ''),
       tiles.length ? scoreTiles(tiles, 'Best scores') : h('p', { class: 'muted' }, all.length ? 'You have taken out every score. Choose the ones you are proud of.' : 'Your best runs will stand here. Play a song to get the first one.'),
     );
   }
 
+  const edited = (): void => {
+    paintTop();
+    publish();
+  };
+
   const fact = (label: string, value: string): HTMLElement => h('div', null, h('dt', null, label), h('dd', null, value));
 
   const el = h(
     'main',
     { class: 'profile' },
-    h('header', { class: 'bar' }, button('Back', back, { kind: 'quiet', hint: 'Esc' }), h('div', { class: 'bar-end' }, ONLINE ? button('Ranking', () => go(rankingScreen(profileScreen)), { kind: 'quiet' }) : null, button('Share', () => openShareProfile(levelAt(p.xp).level), { kind: 'quiet' }), button('Edit profile', () => editProfile(paintTop), { kind: 'quiet' }))),
+    h('header', { class: 'bar' }, button('Back', back, { kind: 'quiet', hint: 'Esc' }), h('div', { class: 'bar-end' }, ONLINE ? button('Ranking', () => go(rankingScreen(profileScreen)), { kind: 'quiet' }) : null, button('Share', () => openShareProfile(levelAt(p.xp).level), { kind: 'quiet' }), button('Edit profile', () => editProfile(edited), { kind: 'quiet' }))),
     top,
     bests,
+    online?.el ?? null,
     h(
       'div',
       { class: 'profile-panes' },
@@ -98,12 +126,14 @@ export function profileScreen(): Screen {
       document.title = 'Your profile · Rhythm';
       paintTop();
       void paintBests();
+      publish();
       window.addEventListener('keydown', onKey);
     },
     leave() {
       alive = false;
       window.removeEventListener('keydown', onKey);
       chart?.destroy();
+      online?.leave();
     },
   };
 }

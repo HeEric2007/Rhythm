@@ -28,3 +28,19 @@ export function cleanAbout(raw: unknown): string {
     .trim();
   return [...text].slice(0, MAX_ABOUT).join('').trim();
 }
+
+/** Written backwards, so that nobody has to read them. The first ones hide in no innocent word; the others count only on their own. */
+const SLURS = ['reggin', 'aggin', 'toggaf', 'kcabtew', 'reltih'].map(backwards);
+const SLUR_WORDS = ['gaf', 'sgaf', 'ekik', 'sekik', 'cips', 'scips', 'knihc', 'sknihc', 'koog', 'nooc', 'snooc', 'ikap', 'sikap', 'ynnart', 'drater', 'sdrater', 'izan', 'sizan'].map(backwards);
+const LOOKS_LIKE: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', '!': 'i' };
+
+function backwards(word: string): string {
+  return [...word].reverse().join('');
+}
+
+/** Whether a text has a slur in it. Only the plainest ones: for everything else there are reports. */
+export function hasSlur(text: string): boolean {
+  const plain = [...text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '')].map((c) => LOOKS_LIKE[c] ?? c).join('');
+  const joined = plain.replace(/[^a-z]/g, '').replace(/(.)\1{2,}/g, '$1$1');
+  return SLURS.some((slur) => joined.includes(slur)) || plain.split(/[^a-z]+/).some((word) => SLUR_WORDS.includes(word));
+}

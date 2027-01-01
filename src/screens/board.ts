@@ -3,9 +3,9 @@ import type { Song } from '../app/song.ts';
 import { gradeFor } from '../game/judge.ts';
 import { modeLabels } from '../game/mode.ts';
 import { getAccount, onAccount } from '../online/account.ts';
-import { ONLINE, OnlineError } from '../online/api.ts';
+import { OnlineError } from '../online/api.ts';
 import { getBoard, hasBoard, isRanked, sendRun } from '../online/boards.ts';
-import { isDrawn } from '../online/portraits.ts';
+import { pictureAt } from '../online/profile.ts';
 import type { Board, BoardRow, Place, PlayerCard } from '../online/protocol.ts';
 import { modsOf } from '../online/run.ts';
 import type { DifficultyId, PlayResult } from '../types.ts';
@@ -14,26 +14,24 @@ import { h, number, percent } from '../ui/dom.ts';
 import { DIFFICULTY_NAME } from '../ui/player.ts';
 import { portrait } from '../ui/portraits.ts';
 import { goOnlineFirst } from './go-online.ts';
+import { openPlayer } from './player.ts';
 
 /** How many fit next to the song. */
 const SHORT = 5;
 /** Flicking through the difficulties must not ask for every one of them. */
 const SETTLE_MS = 350;
 
-/** Where a picture of another player is. */
-export const pictureAt = (picture: string): string => (isDrawn(picture) ? picture : `${ONLINE}${picture}`);
-
 export const APART = 'Your computer hears this song a little differently, so your notes are not the same as most players have. Your run is on a list of its own.';
 const placeText = ({ place, total }: { place: number; total: number }): string => `#${number(place)} of ${number(total)}`;
 
-/** A player in a list: place, face, name, and what the list is about. */
+/** A player in a list: place, face, name, and what the list is about. Opens their profile. */
 export function playerRow(p: PlayerCard & { place: number }, about: string, ...end: Node[]): HTMLElement {
   return h(
     'li',
     { class: 'player-row', 'data-me': p.id === getAccount()?.id },
     h(
-      'div',
-      { class: 'player-row-main' },
+      'button',
+      { type: 'button', class: 'player-row-main', onClick: () => openPlayer(p.id) },
       h('span', { class: 'player-place num' }, number(p.place)),
       portrait({ picture: pictureAt(p.picture), accent: p.accent }, 36),
       h('span', { class: 'player-row-name' }, h('b', null, p.name), h('span', { class: 'num' }, about)),

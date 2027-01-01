@@ -108,6 +108,10 @@ Every YouTube song and the demo song has a list of the best players for each dif
 compares everyone by their best runs. No email, no password: you only choose a name. The server plays every run again from its
 key presses, so a score can't just be made up. Songs from your own files stay private and have no list.
 
+Click a player to see their profile. Others see yours as soon as you go online: name, picture, banner, the line about you, level
+and best scores, and nothing else. Your account code makes another computer the same player, and "Go offline and delete my online
+profile" removes all of it from the server. You can report a profile that is not okay.
+
 ### Reasons to come back
 
 - **Your profile:** a picture, a banner, a color and a line about you, with your best scores below. Choose which ones to show,
@@ -163,6 +167,7 @@ npm run demo-chart                   # after changing the demo song or the chart
 npm run app                          # the desktop app, from the code
 npm run app:build && npm run test:app
 npm run site:build && npm run test:site
+npm run test:online                  # the online server, on this computer
 ```
 
 ## Publish
@@ -170,6 +175,8 @@ npm run site:build && npm run test:site
 - **Website:** every push to `main` updates https://heeric2007.github.io/Rhythm/.
 - **App:** raise `version` in `package.json`, commit, then `git tag v1.2.3 && git push --tags`. GitHub builds and
   tests both apps and adds them to a draft release; publish it when it is complete.
+
+- **Online server:** leaderboards, profiles and parties run on Cloudflare's free plan, see [online/README.md](online/README.md).
 
 ## Run your own server
 

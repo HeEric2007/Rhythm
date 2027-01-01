@@ -92,6 +92,7 @@ export function bestScores(): BestScore[] {
 
 /** The scores on top of the profile: those that were chosen and still exist, or the best ones. */
 export function shownScores(all: BestScore[], { bests }: Pick<Profile, 'bests'>): BestScore[] {
-  if (!bests) return all.slice(0, SHOWN_BESTS);
-  return bests.flatMap((key) => all.find((s) => s.key === key) ?? []);
+  const chosen = bests?.flatMap((key) => all.find((s) => s.key === key) ?? []);
+  // A profile that came from another computer can name scores that this one has none of.
+  return chosen && (chosen.length || !bests?.length) ? chosen : all.slice(0, SHOWN_BESTS);
 }

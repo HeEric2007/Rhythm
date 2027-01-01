@@ -43,3 +43,14 @@
   /* Nothing may move when the list comes in. */
   .song-board[data-list] { min-height: 21rem; }
 }
+
+/* ---------- Other players ---------- */
+button.player-row-main, .player-badge { cursor: pointer; }
+button.player-row-main:hover .player-row-name b, .player-badge:hover b { color: var(--amber); }
+.player-dialog .dialog-body { gap: var(--s-16); }
+.player-dialog .player-head, .player-dialog .tile { --panel: var(--ground); background: var(--ground); }
+.player-dialog .player-words h2 { font-size: clamp(1.75rem, 1.5rem + 1vw, 2.25rem); }
+.dialog-small form .btn-quiet:only-child { margin-left: calc(var(--s-12) * -1); }
+.report-row > .btn-quiet { margin-left: calc(var(--s-12) * -1); color: var(--muted); }
+.player-badge { min-width: 0; min-height: var(--target); display: inline-flex; align-items: center; gap: var(--s-12); padding: var(--s-4) var(--s-12) var(--s-4) var(--s-4); border: 0; border-radius: var(--radius); background: none; text-align: left; }
+.warning { padding: var(--s-12); border-radius: var(--radius); background: var(--raised); box-shadow: inset 3px 0 0 var(--amber); }

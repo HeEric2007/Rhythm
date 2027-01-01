@@ -3,6 +3,7 @@ import { readBoard, readRanking, submitRun } from './boards.ts';
 import type { Env } from './env.ts';
 import { json, OPEN_HEADERS, Refusal, refusal } from './http.ts';
 import { createPlayer, signedIn } from './players.ts';
+import { changeProfile, deletePlayer, putPicture, readCards, readPicture, readProfile, reportPlayer } from './profiles.ts';
 
 export { Party } from './party.ts';
 
@@ -14,6 +15,13 @@ const ROUTES: [method: string, path: RegExp, handler: Handler, limit?: 'SIGNUPS'
   ['GET', /^\/health$/, async () => json({ ok: true })],
   ['POST', /^\/players$/, createPlayer, 'SIGNUPS'],
   ['GET', /^\/me$/, async (request, env) => json(await signedIn(request, env))],
+  ['PUT', /^\/me$/, changeProfile],
+  ['PUT', /^\/me\/(picture|banner)$/, putPicture],
+  ['DELETE', /^\/me$/, deletePlayer],
+  ['GET', /^\/players$/, readCards],
+  ['GET', /^\/players\/([2-9a-z]{10})$/, readProfile],
+  ['POST', /^\/players\/([2-9a-z]{10})\/reports$/, reportPlayer],
+  ['GET', /^\/pictures\/([2-9a-z]{10})\/(picture|banner)\/([0-9a-f]{16})$/, readPicture],
   ['POST', /^\/scores$/, submitRun],
   ['GET', /^\/boards$/, readBoard],
   ['GET', /^\/ranking$/, readRanking],

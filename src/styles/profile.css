@@ -19,14 +19,14 @@
 
 @media (min-width: 840px) {
   /* Name and picture stand in the dusk at the foot of the banner. */
-  .player-head { position: relative; }
-  .player-banner { aspect-ratio: auto; height: clamp(18rem, 26vw, 22rem); }
-  .player-banner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(13 18 32 / 0.55), transparent 75%), linear-gradient(transparent 40%, rgb(13 18 32 / 0.78)); }
-  .player-id { position: absolute; inset: auto 0 0; flex-direction: row; align-items: center; gap: var(--s-24); padding: var(--s-32); }
-  .player-ring { --panel: var(--ground); align-self: center; margin: 0; padding: 8px; box-shadow: none; }
-  .player-ring .portrait { --size: 8rem !important; }
-  .player-words { flex: 1; text-shadow: 0 1px 12px var(--ground); }
-  .player-words .hint { color: var(--ice); }
+  .profile .player-head { position: relative; }
+  .profile .player-banner { aspect-ratio: auto; height: clamp(18rem, 26vw, 22rem); }
+  .profile .player-banner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(13 18 32 / 0.55), transparent 75%), linear-gradient(transparent 40%, rgb(13 18 32 / 0.78)); }
+  .profile .player-id { position: absolute; inset: auto 0 0; flex-direction: row; align-items: center; gap: var(--s-24); padding: var(--s-32); }
+  .profile .player-ring { --panel: var(--ground); align-self: center; margin: 0; padding: 8px; box-shadow: none; }
+  .profile .player-ring .portrait { --size: 8rem !important; }
+  .profile .player-words { flex: 1; text-shadow: 0 1px 12px var(--ground); }
+  .profile .player-words .hint { color: var(--ice); }
 }
 
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-16); min-height: var(--target); }
@@ -48,20 +48,20 @@ button.tile { cursor: pointer; }
 button.tile:hover .tile-song b { color: var(--amber); }
 
 @media (min-width: 600px) {
-  .score-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-16); }
+  .profile .score-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-16); }
 }
 @media (min-width: 840px) {
-  .score-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tile { grid-template: 1fr auto / minmax(0, 1fr) auto; gap: 0 var(--s-16); aspect-ratio: 16 / 9; padding: var(--s-16); }
-  .tile-cover { width: 100%; }
-  .tile-cover::after { background: linear-gradient(rgb(9 13 24 / 0.05) 20%, rgb(9 13 24 / 0.72) 62%, rgb(9 13 24 / 0.92)); }
-  button.tile:hover .tile-cover > * { scale: 1.03; }
-  .tile-grade { grid-area: 1 / 1 / 2 / 3; align-self: start; justify-self: start; font-size: 3.5rem; text-shadow: 0 2px 16px rgb(9 13 24 / 0.7); }
-  .tile-song { grid-area: 2 / 1; }
-  .tile-song b { font-size: var(--t-large); line-height: 1.3; }
-  .tile-score { grid-area: 2 / 2; flex-direction: column; align-items: flex-end; gap: 0; }
-  .tile-score b { font-size: var(--t-large); line-height: 1.3; }
-  .tile :is(.tile-song, .tile-score) span { color: #c3cde6; }
+  .profile .score-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .profile .tile { grid-template: 1fr auto / minmax(0, 1fr) auto; gap: 0 var(--s-16); aspect-ratio: 16 / 9; padding: var(--s-16); }
+  .profile .tile-cover { width: 100%; }
+  .profile .tile-cover::after { background: linear-gradient(rgb(9 13 24 / 0.05) 20%, rgb(9 13 24 / 0.72) 62%, rgb(9 13 24 / 0.92)); }
+  .profile button.tile:hover .tile-cover > * { scale: 1.03; }
+  .profile .tile-grade { grid-area: 1 / 1 / 2 / 3; align-self: start; justify-self: start; font-size: 3.5rem; text-shadow: 0 2px 16px rgb(9 13 24 / 0.7); }
+  .profile .tile-song { grid-area: 2 / 1; }
+  .profile .tile-song b { font-size: var(--t-large); line-height: 1.3; }
+  .profile .tile-score { grid-area: 2 / 2; flex-direction: column; align-items: flex-end; gap: 0; }
+  .profile .tile-score b { font-size: var(--t-large); line-height: 1.3; }
+  .profile .tile :is(.tile-song, .tile-score) span { color: #c3cde6; }
 }
 
 /* ---------- Editing ---------- */
