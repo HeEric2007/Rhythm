@@ -1,5 +1,6 @@
 import type { Beatmap, DifficultyId, TrackMeta } from '../types.ts';
 import { DIFFICULTIES } from '../types.ts';
+import { keptSongs } from './playlists.ts';
 
 export interface SavedTrack {
   meta: TrackMeta;
@@ -101,6 +102,12 @@ const readEntries = () =>
 
 const newestFirst = (a: LibraryEntry, b: LibraryEntry) => b.playedAt - a.playedAt;
 
+/** Whatever has to make room goes from the end: old songs first, favorites and songs in playlists last. */
+function dearestFirst(rows: EntryRow[]): EntryRow[] {
+  const kept = keptSongs();
+  return rows.sort((a, b) => Number(kept.has(b.id)) - Number(kept.has(a.id)) || newestFirst(a, b));
+}
+
 async function removeRows(ids: string[]): Promise<void> {
   if (!ids.length) return;
   await transact('readwrite', (entries, data) => {
@@ -129,7 +136,7 @@ export async function saveTrack(track: SavedTrack): Promise<void> {
     playedAt: now,
   };
 
-  const others = rows.filter((r) => r.id !== meta.id).sort(newestFirst);
+  const others = dearestFirst(rows.filter((r) => r.id !== meta.id));
   const write = async () => {
     const data: DataRow = { id: meta.id, type: blob.type, bytes: await blob.arrayBuffer(), beatmap };
     await transact('readwrite', (entries, store) => {
@@ -143,15 +150,15 @@ export async function saveTrack(track: SavedTrack): Promise<void> {
     await write();
     await quietly(removeRows(others.slice(MAX_TRACKS - 1).map((r) => r.id)), undefined);
   } catch {
-    // Most likely the quota: make room by dropping the older half, once.
+    // Most likely the quota: make room by dropping half of the songs, once.
     try {
       if (!others.length) throw new Error('Nothing to evict');
       await removeRows(others.slice(Math.floor(others.length / 2)).map((r) => r.id));
       await write();
     } catch {
       memory.set(meta.id, { entry, track });
-      const extra = [...memory.values()].sort((a, b) => newestFirst(a.entry, b.entry)).slice(MAX_TRACKS);
-      for (const { entry: old } of extra) memory.delete(old.id);
+      const extra = dearestFirst([...memory.values()].map((m) => m.entry).filter((e) => e.id !== meta.id)).slice(MAX_TRACKS - 1);
+      for (const old of extra) memory.delete(old.id);
     }
   }
 }

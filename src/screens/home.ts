@@ -4,18 +4,18 @@ import { SITE_URL } from '../app/links.ts';
 import { demoBeatmap, LOAD_STEPS, loadSong, type LoadStep, type Song, type Source } from '../app/song.ts';
 import { GameSession } from '../game/session.ts';
 import { levelAt } from '../game/xp.ts';
-import { listTracks, removeTrack } from '../store/library.ts';
+import { listTracks } from '../store/library.ts';
 import { getProgress } from '../store/progress.ts';
 import { dailyFor, untilMidnight } from '../store/daily.ts';
-import { bestFor, recentResults } from '../store/scores.ts';
+import { recentResults } from '../store/scores.ts';
 import { getSettings, onSettings } from '../store/settings.ts';
 import { parseVideoId } from '../store/youtube.ts';
-import { DIFFICULTIES, type PlayResult } from '../types.ts';
 import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
-import { h, time } from '../ui/dom.ts';
+import { h } from '../ui/dom.ts';
 import { downloadLink, installScreen, PLATFORM_NAME } from './install.ts';
 import { dailyCard } from './daily.ts';
+import { libraryPanel } from './library.ts';
 import { playScreen } from './play.ts';
 import { profileScreen } from './profile.ts';
 import { openSettings } from './settings.ts';
@@ -139,39 +139,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
   // A computer that slept through midnight wakes up with yesterday's timer.
   const onWake = (): void => void (document.hidden || showDaily());
 
-  const library = h('section', { class: 'library stack-12', 'aria-labelledby': 'library-title', hidden: true });
-
-  async function showLibrary(): Promise<void> {
-    const tracks = (await listTracks()).filter((t) => t.meta.id !== 'demo');
-    if (!alive) return;
-    library.hidden = tracks.length === 0;
-    library.replaceChildren(
-      h('h2', { id: 'library-title' }, 'Your songs'),
-      h(
-        'ul',
-        null,
-        tracks.map(({ meta }) => {
-          const best = DIFFICULTIES.map((d) => bestFor(meta.id, d)).reduce<PlayResult | null>((a, b) => (b && (!a || b.score > a.score) ? b : a), null);
-          return h(
-            'li',
-            null,
-            h(
-              'button',
-              { type: 'button', class: 'track', onClick: () => void load({ kind: 'saved', id: meta.id }) },
-              meta.art ? h('img', { src: meta.art, alt: '', loading: 'lazy', width: '80', height: '45' }) : h('i', { class: 'track-blank' }),
-              h('span', { class: 'track-name' }, h('b', null, meta.title), h('span', null, [meta.artist, time(meta.durationMs)].filter(Boolean).join(' · '))),
-              best ? h('span', { class: 'track-best', title: `Best: ${best.difficulty}` }, best.grade) : null,
-            ),
-            h(
-              'button',
-              { type: 'button', class: 'track-remove', 'aria-label': `Remove ${meta.title}`, onClick: async () => { await removeTrack(meta.id); void showLibrary(); void showDaily(); } },
-              '×',
-            ),
-          );
-        }),
-      ),
-    );
-  }
+  const library = libraryPanel((source, next) => void load(source, next), () => void showDaily());
 
   const notice = h('p', { class: 'notice', hidden: true });
   /** The app looks for a newer release by itself; installing it is up to the player. */
@@ -208,7 +176,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
         form,
         progress,
         daily,
-        library,
+        library.el,
       ),
   );
 
@@ -236,7 +204,7 @@ export function homeScreen(initial?: { source?: Source; error?: string }): Scree
       if (initial?.error) fail(initial.error);
       if (initial?.source) void load(initial.source);
       else if (!ON_SITE && matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
-      void showLibrary();
+      void library.refresh();
       void showDaily();
       document.addEventListener('visibilitychange', onWake);
       if (IN_APP) void showUpdate();

@@ -8,6 +8,7 @@ import { button } from '../ui/controls.ts';
 import { drawCover } from '../ui/cover.ts';
 import { h, keyName, percent, time } from '../ui/dom.ts';
 import { homeScreen } from './home.ts';
+import { keepControls } from './keep.ts';
 import { playScreen } from './play.ts';
 import { openSettings, speedSlider } from './settings.ts';
 
@@ -15,10 +16,15 @@ export const DIFFICULTY_NAME: Record<DifficultyId, string> = { easy: 'Easy', nor
 
 const LAST = 'rhythm.difficulty';
 
+/** The one that was chosen last, on any song. */
+export function lastDifficulty(): DifficultyId {
+  const stored = localStorage.getItem(LAST) as DifficultyId | null;
+  return stored && DIFFICULTIES.includes(stored) ? stored : 'normal';
+}
+
 export function songScreen(song: Song, initial?: DifficultyId): Screen {
   const { meta, beatmap, buffer } = song;
-  const stored = localStorage.getItem(LAST) as DifficultyId | null;
-  let picked: DifficultyId = initial ?? (stored && DIFFICULTIES.includes(stored) ? stored : 'normal');
+  let picked: DifficultyId = initial ?? lastDifficulty();
   let preview: { stop(): void; positionMs(): number } | null = null;
   let frame = 0;
   let stopListening = (): void => {};
@@ -68,7 +74,7 @@ export function songScreen(song: Song, initial?: DifficultyId): Screen {
         'section',
         { class: 'song-about stack-24' },
         cover,
-        h('div', { class: 'stack-8' }, h('h1', null, meta.title), h('p', { class: 'muted' }, meta.artist)),
+        h('div', { class: 'stack-8' }, h('h1', null, meta.title), h('p', { class: 'muted' }, meta.artist), keepControls(meta)),
         h(
           'dl',
           { class: 'facts num' },

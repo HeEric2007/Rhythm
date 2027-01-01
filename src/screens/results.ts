@@ -11,6 +11,7 @@ import { h, number, percent } from '../ui/dom.ts';
 import { earnedStrip } from './earned.ts';
 import { playScreen } from './play.ts';
 import { DIFFICULTY_NAME, songScreen } from './song.ts';
+import { upNext } from './upnext.ts';
 
 const LABELS = ['Perfect', 'Great', 'Good', 'OK', 'Miss'] as const;
 const SPREAD = 120;
@@ -26,6 +27,8 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
   const total = Math.max(1, result.counts.reduce((a, b) => a + b, 0));
   const again = (): void => go(playScreen(song, result.difficulty, run));
   const back = (): void => go(songScreen(song, result.difficulty));
+
+  const queue = upNext(run, result.difficulty);
 
   const score = h('output', { class: 'score num', 'aria-label': number(result.score) }, number(result.score));
   const verdict = result.fullCombo ? 'Full combo' : isBest && previous ? 'New best' : null;
@@ -56,6 +59,7 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
         unfinished ? h('p', null, unfinished) : null,
         verdict || compare ? h('p', { class: 'muted num' }, verdict ? h('b', { class: 'verdict' }, verdict) : null, verdict && compare ? '. ' : null, compare) : null,
       ),
+      queue && queue.el,
     ),
     progress && earnedStrip(progress, daily),
     h(
@@ -75,13 +79,14 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
       ),
       timing(result),
     ),
-    h('div', { class: 'row' }, button('Play again', again, { kind: 'note', hint: 'Enter' }), button('Back to song', back, { hint: 'Esc' })),
+    h('div', { class: 'row results-actions' }, button('Play again', again, queue ? {} : { kind: 'note', hint: 'Enter' }), button('Back to song', back, { hint: 'Esc' })),
   );
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'Escape') back();
-    else if (e.code === 'Backquote' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))) again();
+    else if (e.code === 'Backquote') again();
+    else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) queue?.next() || again();
     else return;
     e.preventDefault();
   };
@@ -92,6 +97,7 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
     enter() {
       document.title = `${result.grade} on ${song.meta.title} · Rhythm`;
       window.addEventListener('keydown', onKey);
+      queue?.enter();
       if (reducedMotion()) return;
       const start = performance.now();
       const count = (now: number): void => {
@@ -102,6 +108,7 @@ export function resultsScreen(song: Song, result: PlayResult, run: Run = {}): Sc
       frame = requestAnimationFrame(count);
     },
     leave() {
+      queue?.leave();
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', onKey);
     },
